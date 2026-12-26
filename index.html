@@ -1786,13 +1786,62 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
             el.appendChild(response);
           });
 
-          // Student devices can tap a teacher's question to answer it.
-          if (wbState.role === 'student' && item.authorRole === 'teacher') {
+          // On phones, students long-press a teacher question to answer it.
+          // A short click is intentionally ignored so ordinary board interaction
+          // does not accidentally open the answer prompt.
+          if (wbState.role === 'student' && item.authorRole === 'teacher' && !item.isStudentAnswer) {
             el.style.cursor = 'pointer';
-            el.title = 'Tap this question to write your answer';
-            el.addEventListener('click', (event) => {
+            el.style.touchAction = 'pan-y';
+            el.style.webkitTouchCallout = 'none';
+            el.title = 'Press and hold this question to write your answer';
+            let holdTimer = null;
+            let holdStartX = 0;
+            let holdStartY = 0;
+            let holdTriggered = false;
+
+            const cancelQuestionHold = () => {
+              if (holdTimer) {
+                clearTimeout(holdTimer);
+                holdTimer = null;
+              }
+            };
+
+            el.addEventListener('pointerdown', (event) => {
+              if (event.pointerType === 'mouse' && event.button !== 0) return;
+              cancelQuestionHold();
+              holdTriggered = false;
+              holdStartX = event.clientX;
+              holdStartY = event.clientY;
+              holdTimer = setTimeout(() => {
+                holdTimer = null;
+                holdTriggered = true;
+                event.preventDefault();
+                event.stopPropagation();
+                openQuestionAnswerPopup(item);
+              }, 600);
+            });
+
+            el.addEventListener('pointermove', (event) => {
+              if (!holdTimer) return;
+              if (Math.abs(event.clientX - holdStartX) > 12 ||
+                  Math.abs(event.clientY - holdStartY) > 12) {
+                cancelQuestionHold();
+              }
+            });
+
+            ['pointerup', 'pointercancel', 'pointerleave'].forEach(type => {
+              el.addEventListener(type, cancelQuestionHold);
+            });
+
+            el.addEventListener('contextmenu', (event) => {
+              event.preventDefault();
               event.stopPropagation();
-              openQuestionAnswerPopup(item);
+            });
+
+            el.addEventListener('click', (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (holdTriggered) holdTriggered = false;
             });
           }
         }
@@ -1908,7 +1957,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
         return;
       }
       const previous = wbState.texts.find(item => item.isStudentAnswer && item.answerTo === question.id && item.authorId === wbState.userId);
-      const answer = window.prompt(`Answer this question:\n\n${question.text}\n\nYour answer:`, previous ? previous.text : '');
+      const answer = window.prompt(`You are answering this teacher question:\n\n${question.text}\n\nEnter your answer:`, previous ? previous.text : '');
       if (answer === null || !answer.trim()) return;
       if (previous) {
         previous.text = answer.trim();
