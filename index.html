@@ -531,7 +531,7 @@
         </div>
         <div class="space-y-2">
           <input id="inputSupabaseUrl" type="url" placeholder="Supabase URL (e.g. https://xxxx.supabase.co)" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          <input id="inputSupabaseKey" type="text" placeholder="Supabase Public Anon Key" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="inputSupabaseKey" type="password" placeholder="Supabase Publishable Key (sb_publishable_...)" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           <div class="flex justify-end gap-2">
             <button id="btnClearSupabaseConfig" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Clear</button>
             <button id="btnSaveSupabaseConfig" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 text-white">Save &amp; Connect</button>
@@ -548,18 +548,33 @@
     // =========================================================================
     // SUPABASE CONFIGURATION (paste your project credentials here for GitHub Pages)
     // =========================================================================
-    const DEFAULT_SUPABASE_URL = ''; // e.g. 'https://xxxx.supabase.co'
-    const DEFAULT_SUPABASE_ANON_KEY = ''; // your public anon key
+    const DEFAULT_SUPABASE_URL = 'https://scwbksttrlxwobavgrlb.supabase.co';
+    // Browser-safe Supabase publishable key. Never put a secret/service-role key here.
+    const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_GYV7NrdB_hBM7n2qxChYmg_9kzaDZCj';
 
-    const SUPABASE_SETUP_SQL = `create table if not exists whiteboard_rooms (
+    const SUPABASE_SETUP_SQL = `-- DualView setup for the current guest-link collaboration model.
+-- IMPORTANT: This demo policy allows anyone with the public project key to read/write
+-- whiteboard room rows. Use only for non-confidential board content. Do not store
+-- student records, personal data, grades, or private documents in this table.
+create table if not exists public.whiteboard_rooms (
   room_id text primary key,
-  strokes jsonb default '[]'::jsonb,
-  texts jsonb default '[]'::jsonb,
-  permissions jsonb default '{"allowAllStudents": false, "allowedStudents": {}}'::jsonb,
-  updated_at timestamptz default now()
+  strokes jsonb not null default '[]'::jsonb,
+  texts jsonb not null default '[]'::jsonb,
+  permissions jsonb not null default '{"allowAllStudents": false, "allowedStudents": {}}'::jsonb,
+  updated_at timestamptz not null default now()
 );
-alter table whiteboard_rooms enable row level security;
-create policy "Allow public read/write on whiteboard_rooms" on whiteboard_rooms for all using (true) with check (true);`;
+
+alter table public.whiteboard_rooms enable row level security;
+
+drop policy if exists "DualView guest room access" on public.whiteboard_rooms;
+create policy "DualView guest room access"
+on public.whiteboard_rooms
+for all
+to anon, authenticated
+using (true)
+with check (true);
+
+grant select, insert, update, delete on public.whiteboard_rooms to anon, authenticated;`;
 
     // Configure PDF.js Worker
     if (window.pdfjsLib) {
@@ -1511,16 +1526,27 @@ create policy "Allow public read/write on whiteboard_rooms" on whiteboard_rooms 
         supabaseClient = window.supabase.createClient(url, key, {
           realtime: { params: { eventsPerSecond: 20 } }
         });
+
+        // Verify the REST/database connection instead of treating client creation as success.
+        const { error: testError } = await supabaseClient
+          .from('whiteboard_rooms')
+          .select('room_id')
+          .limit(1);
+
+        if (testError) throw testError;
+
         supabaseReady = true;
         setConnBadge('connected');
-
         if (wbState.roomCode) {
           await joinRoomSupabase(wbState.roomCode, wbState.role, wbState.displayName);
         }
       } catch (err) {
-        console.error('Supabase init error:', err);
+        console.error('Supabase connection check failed:', err);
         supabaseReady = false;
         setConnBadge('offline');
+        showToast(err?.message
+          ? `Supabase connection failed: ${err.message}`
+          : 'Supabase connection failed. Check the URL, key, and SQL setup.');
       }
     }
 
@@ -2077,13 +2103,21 @@ create policy "Allow public read/write on whiteboard_rooms" on whiteboard_rooms 
       const url = inputSupabaseUrl.value.trim();
       const key = inputSupabaseKey.value.trim();
       if (!url || !key) {
-        showToast('Please enter both Supabase URL and Anon Key.');
+        showToast('Please enter both your Supabase URL and Publishable Key.');
+        return;
+      }
+      if (!/^https:\/\/[^/]+\.supabase\.co$/i.test(url)) {
+        showToast('Please enter a valid Supabase project URL.');
+        return;
+      }
+      if (!(key.startsWith('sb_publishable_') || key.startsWith('eyJ'))) {
+        showToast('Use the Supabase Publishable key (or legacy anon key), never a secret/service-role key.');
         return;
       }
       localStorage.setItem('dualview_supabase_url', url);
       localStorage.setItem('dualview_supabase_key', key);
       await initSupabase();
-      showToast('Connected to Supabase!');
+      if (supabaseReady) showToast('Supabase database connection verified.');
     });
 
     document.getElementById('btnClearSupabaseConfig').addEventListener('click', () => {
