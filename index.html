@@ -352,7 +352,7 @@
           <button data-wb-tool="math" title="Add Math Equation (LaTeX)" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400">
             f(x) Math
           </button>
-          <button data-wb-tool="answer" title="Teacher: place a student answer point anywhere on the board" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-semibold text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+          <button data-wb-tool="answer" title="Teacher: place a separate student response textbox anywhere on the board" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-semibold text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
             Student Answer Spot
           </button>
         </div>
@@ -1722,6 +1722,9 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
 
       // 2. Render all text & KaTeX math elements (never dropped on resize/redraw)
       wbState.texts.forEach(item => {
+        // Student answers are rendered inside their teacher-created answer panel.
+        if (item.isStudentAnswer) return;
+
         const el = document.createElement('div');
         el.style.left = `${item.x}px`;
         el.style.top = `${item.y}px`;
@@ -1729,11 +1732,31 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
         el.title = item.authorName ? `By ${item.authorName}` : '';
 
         if (item.isAnswerSpot) {
-          el.className = 'wb-overlay-item px-3 py-2 rounded-lg border-2 border-dashed border-indigo-500 bg-indigo-50/95 dark:bg-indigo-950/90 text-indigo-700 dark:text-indigo-200 shadow-sm font-semibold';
-          el.style.minWidth = '118px';
-          el.style.minHeight = '38px';
+          el.className = 'wb-overlay-item px-3 py-2 rounded-lg border-2 border-dashed border-indigo-500 bg-indigo-50/95 dark:bg-indigo-950/90 text-indigo-800 dark:text-indigo-200 shadow-sm';
+          el.style.minWidth = '220px';
+          el.style.minHeight = '78px';
+          el.style.maxWidth = '320px';
           el.style.pointerEvents = 'none';
-          el.textContent = item.text || '✍ Student answer here';
+
+          const heading = document.createElement('div');
+          heading.className = 'text-xs font-bold uppercase tracking-wide mb-2';
+          heading.textContent = item.text || 'Student response area';
+          el.appendChild(heading);
+
+          const answers = wbState.texts.filter(answer => answer.isStudentAnswer && answer.answerTo === item.id);
+          if (answers.length) {
+            answers.forEach(answer => {
+              const response = document.createElement('div');
+              response.className = 'mt-1 px-2 py-1 rounded bg-emerald-100 dark:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-sm whitespace-pre-wrap';
+              response.textContent = `${answer.authorName || 'Student'}: ${answer.text}`;
+              el.appendChild(response);
+            });
+          } else {
+            const hint = document.createElement('div');
+            hint.className = 'text-sm italic opacity-70';
+            hint.textContent = 'Students can tap here to enter their answer';
+            el.appendChild(hint);
+          }
         } else if (item.isMath) {
           el.className = 'wb-overlay-item px-2 py-1 rounded-lg bg-white/95 dark:bg-slate-800/95 border border-slate-200 dark:border-slate-700 shadow-sm';
           if (window.katex) {
@@ -1746,7 +1769,9 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
             el.textContent = item.text || '';
           }
         } else {
-          el.className = 'wb-overlay-item px-1.5 py-0.5 rounded font-semibold whitespace-pre-wrap leading-snug';
+          el.className = item.authorRole === 'student'
+            ? 'wb-overlay-item px-2 py-1 rounded-md font-semibold whitespace-pre-wrap leading-snug bg-emerald-100/95 dark:bg-emerald-950/90 border border-emerald-300 dark:border-emerald-700'
+            : 'wb-overlay-item px-2 py-1 rounded-md font-semibold whitespace-pre-wrap leading-snug bg-indigo-50/95 dark:bg-indigo-950/90 border border-indigo-300 dark:border-indigo-700';
           el.style.fontSize = `${item.fontSize || 16}px`;
           el.textContent = item.text || '';
         }
@@ -1831,7 +1856,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       scheduleSaveRoom();
     }
 
-    function commitText({ x, y, text, isMath, isAnswerSpot, color, fontSize }) {
+    function commitText({ x, y, text, isMath, isAnswerSpot, isStudentAnswer, answerTo, color, fontSize }) {
       const item = {
         id: 'tx-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
         x,
@@ -1839,6 +1864,9 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
         text,
         isMath: Boolean(isMath),
         isAnswerSpot: Boolean(isAnswerSpot),
+        isStudentAnswer: Boolean(isStudentAnswer),
+        answerTo: answerTo || null,
+        authorRole: wbState.role,
         color: color || wbState.color,
         fontSize: fontSize || Math.max(15, (wbState.thickness || 3) * 4),
         authorId: wbState.userId,
@@ -1882,24 +1910,38 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       if (wbState.role === 'student') {
         const answerSpot = [...wbState.texts].reverse().find(item =>
           item.isAnswerSpot &&
-          pos.x >= item.x - 12 && pos.x <= item.x + 180 &&
-          pos.y >= item.y - 12 && pos.y <= item.y + 58
+          pos.x >= item.x - 12 && pos.x <= item.x + 320 &&
+          pos.y >= item.y - 12 && pos.y <= item.y + 120
         );
         if (answerSpot) {
-          const answer = window.prompt('Enter your answer here:');
+          const answer = window.prompt('Write your answer in this response box:');
           if (answer && answer.trim()) {
-            wbState.texts = wbState.texts.filter(item => item.id !== answerSpot.id);
-            wbState.actionHistory = wbState.actionHistory.filter(a => a.id !== answerSpot.id);
-            renderBoard();
-            broadcastEvent('wb_undo', { kind: 'text', id: answerSpot.id });
-            commitText({
-              x: answerSpot.x + 4,
-              y: answerSpot.y + 2,
-              text: answer.trim(),
-              isMath: false,
-              color: wbState.color,
-              fontSize: Math.max(17, (wbState.thickness || 3) * 5),
-            });
+            // Keep the teacher's question and answer box untouched. Each student
+            // adds a separate answer record linked to that exact box.
+            const existing = wbState.texts.find(item =>
+              item.isStudentAnswer &&
+              item.answerTo === answerSpot.id &&
+              item.authorId === wbState.userId
+            );
+            if (existing) {
+              existing.text = answer.trim();
+              existing.authorName = wbState.displayName;
+              existing.authorRole = 'student';
+              renderBoard();
+              broadcastEvent('wb_text_update', existing);
+              scheduleSaveRoom();
+            } else {
+              commitText({
+                x: answerSpot.x + 10,
+                y: answerSpot.y + 42,
+                text: answer.trim(),
+                isMath: false,
+                isStudentAnswer: true,
+                answerTo: answerSpot.id,
+                color: '#047857',
+                fontSize: 16,
+              });
+            }
           }
           return;
         }
@@ -1919,7 +1961,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
           color: '#4f46e5',
           fontSize: 15,
         });
-        showToast('Student answer spot placed. Students can tap it to answer.');
+        showToast("Student response box placed. The teacher text stays unchanged; students can add separate answers inside it.");
         return;
       }
 
@@ -2283,6 +2325,18 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
             wbState.actionHistory.push({ kind: 'text', id: payload.id, authorId: payload.authorId });
             renderBoard();
           }
+        })
+        .on('broadcast', { event: 'wb_text_update' }, ({ payload }) => {
+          if (!payload || !payload.id) return;
+          const index = wbState.texts.findIndex(item => item.id === payload.id);
+          if (index >= 0) {
+            wbState.texts[index] = payload;
+            renderBoard();
+          } else {
+            wbState.texts.push(payload);
+            renderBoard();
+          }
+          scheduleSaveRoom();
         })
         .on('broadcast', { event: 'wb_undo' }, ({ payload }) => {
           if (!payload || !payload.id) return;
