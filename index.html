@@ -1776,6 +1776,25 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
             : 'wb-overlay-item px-2 py-1 rounded-md font-semibold whitespace-pre-wrap leading-snug bg-indigo-50/95 dark:bg-indigo-950/90 border border-indigo-300 dark:border-indigo-700';
           el.style.fontSize = `${item.fontSize || 16}px`;
           el.textContent = item.text || '';
+
+          // Answers are displayed directly underneath the exact question they reference.
+          const linkedAnswers = wbState.texts.filter(answer => answer.isStudentAnswer && answer.answerTo === item.id);
+          linkedAnswers.forEach(answer => {
+            const response = document.createElement('div');
+            response.className = 'mt-1 px-2 py-1 rounded bg-emerald-100 dark:bg-emerald-900/70 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-sm whitespace-pre-wrap';
+            response.textContent = `${answer.authorName || 'Student'}: ${answer.text}`;
+            el.appendChild(response);
+          });
+
+          // Student devices can tap a teacher's question to answer it.
+          if (wbState.role === 'student' && item.authorRole === 'teacher') {
+            el.style.cursor = 'pointer';
+            el.title = 'Tap this question to write your answer';
+            el.addEventListener('click', (event) => {
+              event.stopPropagation();
+              openQuestionAnswerPopup(item);
+            });
+          }
         }
         overlaysEl.appendChild(el);
       });
@@ -1883,6 +1902,35 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       return item;
     }
 
+    function openQuestionAnswerPopup(question) {
+      if (!canCurrentUserWrite()) {
+        showToast('Ask the teacher for writing permission.');
+        return;
+      }
+      const previous = wbState.texts.find(item => item.isStudentAnswer && item.answerTo === question.id && item.authorId === wbState.userId);
+      const answer = window.prompt(`Answer this question:\n\n${question.text}\n\nYour answer:`, previous ? previous.text : '');
+      if (answer === null || !answer.trim()) return;
+      if (previous) {
+        previous.text = answer.trim();
+        previous.authorName = wbState.displayName;
+        previous.authorRole = 'student';
+        renderBoard();
+        broadcastEvent('wb_text_update', previous);
+        scheduleSaveRoom();
+      } else {
+        commitText({
+          x: question.x,
+          y: question.y,
+          text: answer.trim(),
+          isMath: false,
+          isStudentAnswer: true,
+          answerTo: question.id,
+          color: '#047857',
+          fontSize: 15,
+        });
+      }
+    }
+
     function removeItemById(kind, id) {
       if (kind === 'stroke') {
         wbState.strokes = wbState.strokes.filter(s => s.id !== id);
@@ -1907,48 +1955,6 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
         return;
       }
       const pos = getPointerPos(e);
-
-      // Students can answer at the exact position chosen by the teacher.
-      // The teacher places these spots with the dedicated toolbar tool.
-      if (wbState.role === 'student') {
-        const answerSpot = [...wbState.texts].reverse().find(item =>
-          item.isAnswerSpot &&
-          pos.x >= item.x - 12 && pos.x <= item.x + 320 &&
-          pos.y >= item.y - 12 && pos.y <= item.y + 120
-        );
-        if (answerSpot) {
-          const answer = window.prompt('Write your answer in this response box:');
-          if (answer && answer.trim()) {
-            // Keep the teacher's question and answer box untouched. Each student
-            // adds a separate answer record linked to that exact box.
-            const existing = wbState.texts.find(item =>
-              item.isStudentAnswer &&
-              item.answerTo === answerSpot.id &&
-              item.authorId === wbState.userId
-            );
-            if (existing) {
-              existing.text = answer.trim();
-              existing.authorName = wbState.displayName;
-              existing.authorRole = 'student';
-              renderBoard();
-              broadcastEvent('wb_text_update', existing);
-              scheduleSaveRoom();
-            } else {
-              commitText({
-                x: answerSpot.x + 10,
-                y: answerSpot.y + 42,
-                text: answer.trim(),
-                isMath: false,
-                isStudentAnswer: true,
-                answerTo: answerSpot.id,
-                color: '#047857',
-                fontSize: 16,
-              });
-            }
-          }
-          return;
-        }
-      }
 
       if (wbState.tool === 'answer') {
         if (wbState.role !== 'teacher') {
@@ -1983,24 +1989,8 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
             fontSize: Math.max(15, (wbState.thickness || 3) * 4),
           });
 
-          // Every teacher-authored text question gets its own independent
-          // response panel. Student answers point to this panel and never
-          // replace or edit the teacher's question.
           if (wbState.role === 'teacher') {
-            const responseSpot = commitText({
-              x: pos.x,
-              y: pos.y + 48,
-              text: 'Student answer',
-              isMath: false,
-              isAnswerSpot: true,
-              color: '#4f46e5',
-              fontSize: 15,
-            });
-            responseSpot.questionId = question.id;
-            responseSpot.questionText = question.text;
-            broadcastEvent('wb_text_update', responseSpot);
-            scheduleSaveRoom();
-            showToast('Question added with its own linked student answer box.');
+            showToast('Question added. Students can tap the question to answer it.');
           }
         }
         // Text placement is one-shot. Return to Pen so the next mobile tap
