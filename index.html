@@ -560,7 +560,7 @@ create table if not exists public.whiteboard_rooms (
   room_id text primary key,
   strokes jsonb not null default '[]'::jsonb,
   texts jsonb not null default '[]'::jsonb,
-  permissions jsonb not null default '{"allowAllStudents": false, "allowedStudents": {}}'::jsonb,
+  permissions jsonb not null default '{"allowAllStudents": true, "allowedStudents": {}}'::jsonb,
   updated_at timestamptz not null default now()
 );
 
@@ -1469,10 +1469,10 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
 
     const wbState = {
       userId: 'user-' + Math.random().toString(36).slice(2, 10),
-      displayName: initialRole === 'teacher' ? 'Teacher' : 'Student',
+      displayName: initialRole === 'teacher' ? 'Teacher' : `Student ${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
       role: initialRole, // 'teacher' or 'student'
       roomCode: initialRoom || null,
-      allowAllStudents: false,
+      allowAllStudents: true,
       allowedStudents: {}, // { [userId]: boolean }
       participants: {}, // { uid: { name, role, canWrite, lastSeen } }
       strokes: [], // Array of { id, type: 'stroke', color, thickness, points, authorId, authorName }
@@ -1490,6 +1490,8 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
     // Supabase Client & Channel State
     let supabaseClient = null;
     let wbChannel = null;
+    let wbChannelReady = false;
+    let pendingBroadcasts = [];
     let supabaseReady = false;
     let saveDebounceTimer = null;
 
@@ -1648,7 +1650,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
         } else if (wbState.role === 'teacher') {
           const btn = document.createElement('button');
           const allowed = wbState.allowAllStudents || Boolean(wbState.allowedStudents[uid] ?? p.canWrite);
-          btn.textContent = allowed ? 'Allow' : 'Blocked';
+          btn.textContent = allowed ? 'Allowed · Block' : 'Allow to Write';
           btn.className = `px-2 py-0.5 rounded text-[10px] font-bold flex-none transition-colors ${
             allowed ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
           }`;
@@ -1744,9 +1746,32 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
     }
 
     // Supabase Broadcast & Persistence Helpers
+    async function flushPendingBroadcasts() {
+      if (!wbChannel || !wbChannelReady || !supabaseReady) return;
+      const queued = pendingBroadcasts.splice(0);
+      for (const item of queued) {
+        try {
+          const result = await wbChannel.send({
+            type: 'broadcast',
+            event: item.event,
+            payload: item.payload,
+          });
+          if (result !== 'ok') {
+            console.warn('Broadcast was not acknowledged:', result);
+          }
+        } catch (err) {
+          console.error('Broadcast delivery failed:', err);
+          pendingBroadcasts.unshift(item);
+        }
+      }
+    }
+
     function broadcastEvent(event, payload) {
       if (!wbChannel || !supabaseReady) return;
-      wbChannel.send({ type: 'broadcast', event, payload }).catch(err => console.error('Broadcast error:', err));
+      // Queue until Supabase confirms the channel is subscribed. This prevents
+      // the first drawing/text action on slower mobile connections being lost.
+      pendingBroadcasts.push({ event, payload });
+      if (wbChannelReady) flushPendingBroadcasts();
     }
 
     function scheduleSaveRoom() {
@@ -2007,7 +2032,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       });
       scheduleSaveRoom();
       updatePermissionUI();
-      showToast(wbState.allowAllStudents ? 'All students can now write.' : 'Students are now in Read-Only mode.');
+      showToast(wbState.allowAllStudents ? 'All participants can now write on the shared board.' : 'Participants are now in Read-Only mode.');
     });
 
     // Export PNG
@@ -2126,9 +2151,11 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       inputSupabaseUrl.value = '';
       inputSupabaseKey.value = '';
       if (wbChannel && supabaseClient) {
+        wbChannelReady = false;
         supabaseClient.removeChannel(wbChannel);
         wbChannel = null;
       }
+      pendingBroadcasts = [];
       supabaseReady = false;
       supabaseClient = null;
       setConnBadge('setup');
@@ -2137,9 +2164,11 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
 
     async function joinRoomSupabase(code, role, name) {
       if (wbChannel && supabaseClient) {
+        wbChannelReady = false;
         await supabaseClient.removeChannel(wbChannel);
         wbChannel = null;
       }
+      pendingBroadcasts = [];
 
       wbState.roomCode = code;
       wbState.role = role;
@@ -2158,7 +2187,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
             wbState.strokes = Array.isArray(data.strokes) ? data.strokes : [];
             wbState.texts = Array.isArray(data.texts) ? data.texts : [];
             const perms = data.permissions || {};
-            wbState.allowAllStudents = Boolean(perms.allowAllStudents);
+            wbState.allowAllStudents = perms.allowAllStudents !== false;
             wbState.allowedStudents = perms.allowedStudents || {};
             renderBoard();
           } else if (role === 'teacher') {
@@ -2228,39 +2257,97 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
           renderBoard();
           updatePermissionUI();
         })
+        .on('broadcast', { event: 'wb_request_sync' }, ({ payload }) => {
+          if (wbState.role !== 'teacher') return;
+          broadcastEvent('wb_sync_state', {
+            strokes: wbState.strokes,
+            texts: wbState.texts,
+            permissions: {
+              allowAllStudents: wbState.allowAllStudents,
+              allowedStudents: wbState.allowedStudents,
+            },
+            requestedBy: payload?.userId || null,
+          });
+        })
         .on('presence', { event: 'sync' }, () => {
           const state = wbChannel.presenceState();
           const map = {};
-          Object.entries(state).forEach(([uid, presences]) => {
-            const p = presences[0] || {};
-            map[uid] = {
-              name: p.name || 'User',
-              role: p.role || 'student',
-              canWrite: Boolean(wbState.allowedStudents[uid] || p.role === 'teacher'),
-            };
+          Object.entries(state).forEach(([presenceKey, presences]) => {
+            // A presence key can contain more than one tab/session. Keep each
+            // actual participant distinct instead of displaying only one per key.
+            (presences || []).forEach((p, index) => {
+              const uid = p.userId || (index === 0 ? presenceKey : `${presenceKey}-${index}`);
+              map[uid] = {
+                name: p.name || 'Participant',
+                role: p.role || 'student',
+                canWrite: p.role === 'teacher' || wbState.allowAllStudents ||
+                  Boolean(wbState.allowedStudents[uid] ?? p.canWrite),
+              };
+            });
           });
           wbState.participants = map;
           updatePermissionUI();
         })
+        .on('presence', { event: 'join' }, () => {
+          // Supabase emits sync after presence changes; this also prompts a
+          // fresh render for clients joining on mobile.
+          const state = wbChannel.presenceState();
+          if (state) {
+            const map = {};
+            Object.entries(state).forEach(([presenceKey, presences]) => {
+              (presences || []).forEach((p, index) => {
+                const uid = p.userId || (index === 0 ? presenceKey : `${presenceKey}-${index}`);
+                map[uid] = {
+                  name: p.name || 'Participant',
+                  role: p.role || 'student',
+                  canWrite: p.role === 'teacher' || wbState.allowAllStudents ||
+                    Boolean(wbState.allowedStudents[uid] ?? p.canWrite),
+                };
+              });
+            });
+            wbState.participants = map;
+            updatePermissionUI();
+          }
+        })
+        .on('presence', { event: 'leave' }, () => {
+          // The following presence sync removes disconnected participants.
+        })
         .subscribe(async (status) => {
           if (status === 'SUBSCRIBED') {
+            wbChannelReady = true;
             setConnBadge('connected');
-            await wbChannel.track({
-              name: wbState.displayName,
-              role: wbState.role,
-              onlineAt: new Date().toISOString(),
-            });
-            if (wbState.role === 'teacher') {
-              broadcastEvent('wb_sync_state', {
-                strokes: wbState.strokes,
-                texts: wbState.texts,
-                permissions: {
-                  allowAllStudents: wbState.allowAllStudents,
-                  allowedStudents: wbState.allowedStudents,
-                },
+            try {
+              await wbChannel.track({
+                userId: wbState.userId,
+                name: wbState.displayName,
+                role: wbState.role,
+                canWrite: wbState.role === 'teacher' || wbState.allowAllStudents ||
+                  Boolean(wbState.allowedStudents[wbState.userId]),
+                onlineAt: new Date().toISOString(),
               });
+              await flushPendingBroadcasts();
+
+              // Ask the host for a fresh snapshot as well as loading the saved
+              // database state. This covers participants who join after the
+              // teacher has already started writing.
+              if (wbState.role === 'student') {
+                broadcastEvent('wb_request_sync', { userId: wbState.userId });
+              } else {
+                broadcastEvent('wb_sync_state', {
+                  strokes: wbState.strokes,
+                  texts: wbState.texts,
+                  permissions: {
+                    allowAllStudents: wbState.allowAllStudents,
+                    allowedStudents: wbState.allowedStudents,
+                  },
+                });
+              }
+            } catch (err) {
+              console.error('Room presence setup failed:', err);
+              setConnBadge('offline');
             }
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            wbChannelReady = false;
             setConnBadge('offline');
           }
         });
