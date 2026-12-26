@@ -182,7 +182,6 @@
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-base font-bold tracking-tight leading-tight">DualView Studio</h1>
             <span id="roleBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">Teacher</span>
-            <span id="userNameBadge" class="max-w-[150px] sm:max-w-[220px] truncate px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200" title="Your display name">Name required</span>
           </div>
           <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Dual Docs + Real-Time Collaborative Whiteboard</p>
         </div>
@@ -259,6 +258,26 @@
 
     <!-- MAIN DUAL WORKSPACE (Book A + Book B) -->
     <main id="workspace" class="flex-1 flex flex-row min-w-0 min-h-0 overflow-hidden gap-0">
+      <!-- Book launcher: shown when both books are closed -->
+      <div id="bookLauncher" class="hidden flex-1 min-w-0 min-h-0 items-center justify-center p-4">
+        <div class="w-full max-w-xl text-center">
+          <div class="mx-auto mb-3 w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5A2.5 2.5 0 016.5 3H20v16H6.5A2.5 2.5 0 014 16.5v-11zM4 16.5A2.5 2.5 0 016.5 14H20M8 7h8M8 10h6"/></svg>
+          </div>
+          <h2 class="text-base font-bold text-slate-800 dark:text-slate-100">Your Bookshelf</h2>
+          <p class="mt-1 mb-5 text-xs text-slate-500 dark:text-slate-400">No book is open. Choose a book to open a document.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button id="btnOpenBookA" class="flex items-center justify-center gap-3 rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 p-4 text-left transition-colors">
+              <span class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5A2.5 2.5 0 016.5 3H20v16H6.5A2.5 2.5 0 014 16.5v-11zM4 16.5A2.5 2.5 0 016.5 14H20"/></svg></span>
+              <span><span class="block text-sm font-bold text-slate-800 dark:text-slate-100">Open Book A</span><span class="block text-[11px] text-slate-500">First document</span></span>
+            </button>
+            <button id="btnOpenBookB" class="flex items-center justify-center gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 p-4 text-left transition-colors">
+              <span class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5A2.5 2.5 0 016.5 3H20v16H6.5A2.5 2.5 0 014 16.5v-11zM4 16.5A2.5 2.5 0 016.5 14H20"/></svg></span>
+              <span><span class="block text-sm font-bold text-slate-800 dark:text-slate-100">Open Book B</span><span class="block text-[11px] text-slate-500">Second document</span></span>
+            </button>
+          </div>
+        </div>
+      </div>
       <!-- Panel A Container -->
       <section id="panelA" class="flex flex-col min-w-0 min-h-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors" style="flex: 0 0 calc(50% - 4px);">
       </section>
@@ -411,6 +430,12 @@
         </aside>
       </div>
     </section>
+  </div>
+
+  <!-- QUICK OPEN CONTROLS: available whenever one book is closed -->
+  <div id="bookQuickOpen" class="hidden fixed top-20 left-3 z-30 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 shadow-lg p-1.5 backdrop-blur">
+    <button id="btnQuickOpenBookA" title="Open Book A" aria-label="Open Book A" class="hidden p-2 rounded-lg text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-500/15"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5A2.5 2.5 0 016.5 3H20v16H6.5A2.5 2.5 0 014 16.5v-11zM4 16.5A2.5 2.5 0 016.5 14H20M12 7v4m-2-2h4"/></svg></button>
+    <button id="btnQuickOpenBookB" title="Open Book B" aria-label="Open Book B" class="hidden p-2 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5A2.5 2.5 0 016.5 3H20v16H6.5A2.5 2.5 0 014 16.5v-11zM4 16.5A2.5 2.5 0 016.5 14H20M12 7v4m-2-2h4"/></svg></button>
   </div>
 
   <!-- FLOATING RESTORE BAR (shown when Whiteboard is minimized) -->
@@ -593,8 +618,8 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       splitPercent: 50,
       syncScroll: false,
       isSyncing: false,
-      panelAMode: 'normal', // 'normal' | 'minimized' | 'maximized'
-      panelBMode: 'normal', // 'normal' | 'minimized' | 'maximized'
+      panelAMode: 'closed', // 'closed' | 'normal' | 'minimized' | 'maximized'
+      panelBMode: 'closed', // 'closed' | 'normal' | 'minimized' | 'maximized'
       savedWbHidden: false,
     };
 
@@ -724,6 +749,11 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
                 </svg>
               </button>
 
+              <!-- Close Book Panel Button -->
+              <button data-action="close-panel" title="Close ${this.label}" aria-label="Close ${this.label}" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 dark:hover:bg-rose-500/10 transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+
               <!-- Maximize / Restore Panel Button (⤢ / ⤡) -->
               <button data-action="maximize-panel" title="Maximize ${this.label}" aria-label="Maximize ${this.label}" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 dark:hover:bg-indigo-900/30 dark:hover:text-indigo-400 transition-colors">
                 <svg data-role="icon-expand" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -837,6 +867,9 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
           if (typeof window.setDocPanelMode === 'function') {
             window.setDocPanelMode(this.id, 'minimized');
           }
+        });
+        this.container.querySelector('[data-action="close-panel"]').addEventListener('click', () => {
+          if (typeof window.setDocPanelMode === 'function') window.setDocPanelMode(this.id, 'closed');
         });
         this.els.btnMaximize.addEventListener('click', () => {
           if (typeof window.setDocPanelMode === 'function') {
@@ -1236,6 +1269,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
     const resizerGrip = document.getElementById('resizerGrip');
     const panelAEl = document.getElementById('panelA');
     const panelBEl = document.getElementById('panelB');
+    const bookLauncher = document.getElementById('bookLauncher');
     const wbSectionEl = document.getElementById('wbSection');
     const btnLayoutSide = document.getElementById('btnLayoutSide');
     const btnLayoutStack = document.getElementById('btnLayoutStack');
@@ -1271,10 +1305,12 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
     function applyDocPanelModes() {
       const aMode = globalState.panelAMode;
       const bMode = globalState.panelBMode;
+      const aOpen = aMode !== 'closed';
+      const bOpen = bMode !== 'closed';
       const anyMax = aMode === 'maximized' || bMode === 'maximized';
+      const bothClosed = !aOpen && !bOpen;
       const bothMin = aMode === 'minimized' && bMode === 'minimized';
 
-      // Update panel header maximize/restore icons & tooltips
       const syncHeaderIcons = (panel, mode) => {
         const isMax = mode === 'maximized';
         panel.els.iconExpand.classList.toggle('hidden', isMax);
@@ -1285,7 +1321,6 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       syncHeaderIcons(panelA, aMode);
       syncHeaderIcons(panelB, bMode);
 
-      // Update docked restore pills
       const dock = document.getElementById('docMinimizedDock');
       const aBar = document.getElementById('panelAMinimizedBar');
       const bBar = document.getElementById('panelBMinimizedBar');
@@ -1294,60 +1329,56 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       dock.classList.toggle('hidden', aMode !== 'minimized' && bMode !== 'minimized');
       window.updateDocMinLabels();
 
-      // Handle Whiteboard visibility when a doc panel is maximized
+      bookLauncher.classList.toggle('hidden', !bothClosed);
+      bookLauncher.classList.toggle('flex', bothClosed);
+      const quickOpen = document.getElementById('bookQuickOpen');
+      const quickA = document.getElementById('btnQuickOpenBookA');
+      const quickB = document.getElementById('btnQuickOpenBookB');
+      quickOpen.classList.toggle('hidden', bothClosed || (!aOpen && !bOpen));
+      quickOpen.classList.toggle('flex', !bothClosed && (aMode === 'closed' || bMode === 'closed'));
+      quickA.classList.toggle('hidden', aMode !== 'closed');
+      quickB.classList.toggle('hidden', bMode !== 'closed');
+
       if (anyMax) {
-        if (!wbSectionEl.classList.contains('hidden')) {
-          globalState.savedWbHidden = false;
-          wbSectionEl.classList.add('hidden');
-        }
+        if (!wbSectionEl.classList.contains('hidden')) globalState.savedWbHidden = false;
+        wbSectionEl.classList.add('hidden');
         workspace.classList.remove('hidden');
+        bookLauncher.classList.add('hidden');
         resizer.classList.add('hidden');
         if (aMode === 'maximized') {
-          panelAEl.classList.remove('hidden');
-          panelBEl.classList.add('hidden');
+          panelAEl.classList.remove('hidden'); panelBEl.classList.add('hidden');
           panelAEl.style.flex = '1 1 100%';
         } else {
-          panelBEl.classList.remove('hidden');
-          panelAEl.classList.add('hidden');
+          panelBEl.classList.remove('hidden'); panelAEl.classList.add('hidden');
           panelBEl.style.flex = '1 1 100%';
         }
       } else {
-        // Restore whiteboard if it was previously visible
-        if (typeof globalState.savedWbHidden === 'boolean' && !globalState.savedWbHidden) {
-          wbSectionEl.classList.remove('hidden');
-        }
-
-        if (bothMin) {
+        if (typeof globalState.savedWbHidden === 'boolean' && !globalState.savedWbHidden) wbSectionEl.classList.remove('hidden');
+        if (bothClosed) {
+          panelAEl.classList.add('hidden'); panelBEl.classList.add('hidden'); resizer.classList.add('hidden');
+          workspace.classList.remove('hidden');
+          if (!wbSectionEl.classList.contains('hidden')) wbSectionEl.style.flex = '0 0 44%';
+        } else if (bothMin) {
           workspace.classList.add('hidden');
-          if (!wbSectionEl.classList.contains('hidden')) {
-            wbSectionEl.style.flex = '1 1 100%';
-          }
+          if (!wbSectionEl.classList.contains('hidden')) wbSectionEl.style.flex = '1 1 100%';
+        } else if (!aOpen || !bOpen || aMode === 'minimized' || bMode === 'minimized') {
+          workspace.classList.remove('hidden');
+          const showA = aOpen && aMode !== 'minimized';
+          const showB = bOpen && bMode !== 'minimized';
+          panelAEl.classList.toggle('hidden', !showA);
+          panelBEl.classList.toggle('hidden', !showB);
+          resizer.classList.add('hidden');
+          if (showA) panelAEl.style.flex = '1 1 100%';
+          if (showB) panelBEl.style.flex = '1 1 100%';
         } else {
           workspace.classList.remove('hidden');
-          if (aMode === 'minimized') {
-            panelAEl.classList.add('hidden');
-            panelBEl.classList.remove('hidden');
-            resizer.classList.add('hidden');
-            panelBEl.style.flex = '1 1 100%';
-          } else if (bMode === 'minimized') {
-            panelBEl.classList.add('hidden');
-            panelAEl.classList.remove('hidden');
-            resizer.classList.add('hidden');
-            panelAEl.style.flex = '1 1 100%';
-          } else {
-            panelAEl.classList.remove('hidden');
-            panelBEl.classList.remove('hidden');
-            resizer.classList.remove('hidden');
-            panelAEl.style.flex = `0 0 calc(${globalState.splitPercent}% - 4px)`;
-            panelBEl.style.flex = '1';
-          }
+          panelAEl.classList.remove('hidden'); panelBEl.classList.remove('hidden');
+          resizer.classList.remove('hidden');
+          panelAEl.style.flex = `0 0 calc(${globalState.splitPercent}% - 4px)`;
+          panelBEl.style.flex = '1';
         }
       }
-
-      // Trigger responsive redraw for canvas/PDF/spreadsheet layouts
-      requestAnimationFrame(() => {
-        window.dispatchEvent(new Event('resize'));
-      });
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
     }
 
     // Bind docked restore pill buttons
@@ -1355,6 +1386,11 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
     document.getElementById('btnPanelAMaxFromMin').addEventListener('click', () => window.setDocPanelMode('panelA', 'maximized'));
     document.getElementById('btnPanelBRestoreFromMin').addEventListener('click', () => window.setDocPanelMode('panelB', 'normal'));
     document.getElementById('btnPanelBMaxFromMin').addEventListener('click', () => window.setDocPanelMode('panelB', 'maximized'));
+    document.getElementById('btnOpenBookA').addEventListener('click', () => window.setDocPanelMode('panelA', 'normal'));
+    document.getElementById('btnOpenBookB').addEventListener('click', () => window.setDocPanelMode('panelB', 'normal'));
+    document.getElementById('btnQuickOpenBookA').addEventListener('click', () => window.setDocPanelMode('panelA', 'normal'));
+    document.getElementById('btnQuickOpenBookB').addEventListener('click', () => window.setDocPanelMode('panelB', 'normal'));
+    applyDocPanelModes();
 
     // Copy to Clipboard (iFrame safe)
     function copyText(text, msg = 'Invite link copied to clipboard!') {
@@ -1470,11 +1506,10 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
     const urlParams = new URLSearchParams(window.location.search);
     const initialRoom = (urlParams.get('room') || '').toUpperCase();
     const initialRole = urlParams.get('role') === 'student' ? 'student' : 'teacher';
-    const savedInitialName = (localStorage.getItem(`dualview_name_${initialRole}`) || '').trim();
 
     const wbState = {
       userId: 'user-' + Math.random().toString(36).slice(2, 10),
-      displayName: savedInitialName,
+      displayName: initialRole === 'teacher' ? 'Teacher' : `Student ${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
       role: initialRole, // 'teacher' or 'student'
       roomCode: initialRoom || null,
       allowAllStudents: true,
@@ -1544,7 +1579,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
 
         supabaseReady = true;
         setConnBadge('connected');
-        if (wbState.roomCode && wbState.displayName) {
+        if (wbState.roomCode) {
           await joinRoomSupabase(wbState.roomCode, wbState.role, wbState.displayName);
         }
       } catch (err) {
@@ -1585,11 +1620,6 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       const canWrite = canCurrentUserWrite();
 
       roleBadge.textContent = isTeacher ? 'Teacher' : 'Student';
-      const userNameBadge = document.getElementById('userNameBadge');
-      if (userNameBadge) {
-        userNameBadge.textContent = wbState.displayName || 'Name required';
-        userNameBadge.title = wbState.displayName ? `Signed in as ${wbState.displayName}` : 'Enter your name before joining or creating a room';
-      }
       roleBadge.className = isTeacher
         ? 'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
         : 'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300';
@@ -1624,13 +1654,6 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       const list = document.getElementById('participantsList');
       const countEl = document.getElementById('participantCount');
       const entries = Object.entries(wbState.participants);
-      if (wbState.userId && !wbState.participants[wbState.userId]) {
-        entries.unshift([wbState.userId, {
-          name: wbState.displayName || 'Name required',
-          role: wbState.role,
-          canWrite: canCurrentUserWrite()
-        }]);
-      }
 
       if (entries.length === 0) {
         countEl.textContent = '1';
@@ -2293,7 +2316,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
 
     document.getElementById('btnRoomModal').addEventListener('click', () => {
       const cfg = getStoredSupabaseConfig();
-      inputDisplayName.value = wbState.displayName || (localStorage.getItem(`dualview_name_${wbState.role}`) || '');
+      inputDisplayName.value = wbState.displayName;
       inputSupabaseUrl.value = cfg.url;
       inputSupabaseKey.value = cfg.key;
       if (wbState.roomCode) {
@@ -2362,13 +2385,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
 
       wbState.roomCode = code;
       wbState.role = role;
-      wbState.displayName = (name || '').trim();
-      if (!wbState.displayName) {
-        showToast(role === 'teacher' ? 'Please enter the teacher name.' : 'Please enter your student name.');
-        return;
-      }
-      localStorage.setItem(`dualview_name_${role}`, wbState.displayName);
-      updatePermissionUI();
+      wbState.displayName = name || (role === 'teacher' ? 'Teacher' : 'Student');
 
       // 1. Load latest persisted state from whiteboard_rooms
       if (supabaseReady && supabaseClient) {
@@ -2568,20 +2585,13 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
 
     document.getElementById('btnCreateRoom').addEventListener('click', async () => {
       const code = Math.random().toString(36).substring(2, 8).toUpperCase();
-      const name = inputDisplayName.value.trim();
-      if (!name) {
-        inputDisplayName.focus();
-        showToast('Enter the teacher name before creating a room.');
-        return;
-      }
-      localStorage.setItem('dualview_name_teacher', name);
+      const name = inputDisplayName.value.trim() || 'Teacher';
       if (supabaseReady) {
         await joinRoomSupabase(code, 'teacher', name);
       } else {
         wbState.roomCode = code;
         wbState.role = 'teacher';
         wbState.displayName = name;
-        updatePermissionUI();
         const url = `${window.location.origin}${window.location.pathname}?room=${code}&role=student`;
         inputInviteLink.value = url;
         activeInviteBox.classList.remove('hidden');
@@ -2597,13 +2607,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
         showToast('Please enter a room code.');
         return;
       }
-      const name = inputDisplayName.value.trim();
-      if (!name) {
-        inputDisplayName.focus();
-        showToast('Enter your student name before joining the class.');
-        return;
-      }
-      localStorage.setItem('dualview_name_student', name);
+      const name = inputDisplayName.value.trim() || 'Student';
       if (supabaseReady) {
         await joinRoomSupabase(code, 'student', name);
         roomModal.classList.add('hidden');
@@ -2616,12 +2620,6 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
     // Boot
     updatePermissionUI();
     setTimeout(resizeCanvas, 60);
-    if (initialRoom && initialRole === 'student' && !savedInitialName) {
-      inputJoinCode.value = initialRoom;
-      inputDisplayName.value = '';
-      roomModal.classList.remove('hidden');
-      setTimeout(() => inputDisplayName.focus(), 100);
-    }
     initSupabase();
   </script>
 </body>
