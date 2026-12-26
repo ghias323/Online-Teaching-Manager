@@ -346,14 +346,14 @@
           <button data-wb-tool="eraser" title="Eraser (Students erase own strokes; Teacher erases any)" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400">
             Eraser
           </button>
-          <button data-wb-tool="text" title="Add Text (click anywhere on the board)" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400">
+          <button data-wb-tool="text" title="Add teacher question (automatically creates a linked student answer box)" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400">
             Text
           </button>
           <button data-wb-tool="math" title="Add Math Equation (LaTeX)" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400">
             f(x) Math
           </button>
-          <button data-wb-tool="answer" title="Teacher: place a separate student response textbox anywhere on the board" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-semibold text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-            Student Answer Spot
+          <button data-wb-tool="answer" title="Teacher: add an extra student response area anywhere on the board" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-semibold text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+            Extra Response Box
           </button>
         </div>
 
@@ -1740,7 +1740,9 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
 
           const heading = document.createElement('div');
           heading.className = 'text-xs font-bold uppercase tracking-wide mb-2';
-          heading.textContent = item.text || 'Student response area';
+          heading.textContent = item.questionText
+            ? `Answer to: ${item.questionText}`
+            : (item.text || 'Student response area');
           el.appendChild(heading);
 
           const answers = wbState.texts.filter(answer => answer.isStudentAnswer && answer.answerTo === item.id);
@@ -1878,6 +1880,7 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
       renderBoard();
       broadcastEvent('wb_text', item);
       scheduleSaveRoom();
+      return item;
     }
 
     function removeItemById(kind, id) {
@@ -1961,14 +1964,17 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
           color: '#4f46e5',
           fontSize: 15,
         });
-        showToast("Student response box placed. The teacher text stays unchanged; students can add separate answers inside it.");
+        showToast("Student response box placed. Students can add separate answers inside it.");
+        setWhiteboardTool('pen');
         return;
       }
 
       if (wbState.tool === 'text') {
-        const text = window.prompt('Enter text to place on whiteboard:');
+        const text = window.prompt(wbState.role === 'teacher'
+          ? 'Write the question or instruction for students:'
+          : 'Enter text to place on whiteboard:');
         if (text && text.trim()) {
-          commitText({
+          const question = commitText({
             x: pos.x,
             y: pos.y,
             text: text.trim(),
@@ -1976,7 +1982,30 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
             color: wbState.color,
             fontSize: Math.max(15, (wbState.thickness || 3) * 4),
           });
+
+          // Every teacher-authored text question gets its own independent
+          // response panel. Student answers point to this panel and never
+          // replace or edit the teacher's question.
+          if (wbState.role === 'teacher') {
+            const responseSpot = commitText({
+              x: pos.x,
+              y: pos.y + 48,
+              text: 'Student answer',
+              isMath: false,
+              isAnswerSpot: true,
+              color: '#4f46e5',
+              fontSize: 15,
+            });
+            responseSpot.questionId = question.id;
+            responseSpot.questionText = question.text;
+            broadcastEvent('wb_text_update', responseSpot);
+            scheduleSaveRoom();
+            showToast('Question added with its own linked student answer box.');
+          }
         }
+        // Text placement is one-shot. Return to Pen so the next mobile tap
+        // cannot unexpectedly open another text-entry prompt.
+        setWhiteboardTool('pen');
         return;
       }
 
@@ -2045,23 +2074,28 @@ grant select, insert, update, delete on public.whiteboard_rooms to anon, authent
     canvas.addEventListener('pointerup', endStroke);
     canvas.addEventListener('pointercancel', endStroke);
 
+    function setWhiteboardTool(tool) {
+      wbState.tool = tool;
+      document.querySelectorAll('.wb-tool-btn').forEach(b => {
+        const active = b.dataset.wbTool === tool;
+        b.className = active
+          ? 'wb-tool-btn px-2 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
+          : 'wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400';
+      });
+      canvas.classList.remove('tool-text', 'tool-eraser');
+      if (tool === 'text') canvas.classList.add('tool-text');
+      if (tool === 'eraser') canvas.classList.add('tool-eraser');
+    }
+
     // Toolbar Controls
     document.querySelectorAll('.wb-tool-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const requestedTool = btn.dataset.wbTool;
         if (requestedTool === 'answer' && wbState.role !== 'teacher') {
-          showToast('Student Answer Spot is a teacher-only tool. Tap a spot placed by your teacher to answer.');
+          showToast('Only the teacher can add response areas. Students tap a response area to answer.');
           return;
         }
-        wbState.tool = requestedTool;
-        document.querySelectorAll('.wb-tool-btn').forEach(b => {
-          b.className = 'wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400';
-        });
-        btn.className = 'wb-tool-btn px-2 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm';
-
-        canvas.classList.remove('tool-text', 'tool-eraser');
-        if (wbState.tool === 'text') canvas.classList.add('tool-text');
-        if (wbState.tool === 'eraser') canvas.classList.add('tool-eraser');
+        setWhiteboardTool(requestedTool);
       });
     });
 
