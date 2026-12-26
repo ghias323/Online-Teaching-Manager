@@ -1,0 +1,1981 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DualView — Dual Document Viewer Dashboard</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Client-side Document Parsing Libraries -->
+  <!-- PDF.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Mammoth.js (DOCX to HTML) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <!-- SheetJS (XLSX / XLS / CSV) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- JSZip (PPTX extraction) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- KaTeX for crisp mathematical equation rendering -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+
+  <style>
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.65);
+    }
+
+    /* Resizer Divider Styling */
+    .resizer-horizontal {
+      width: 8px;
+      cursor: col-resize;
+      flex-shrink: 0;
+    }
+    .resizer-vertical {
+      height: 8px;
+      cursor: row-resize;
+      flex-shrink: 0;
+    }
+    .resizer-active {
+      background-color: rgba(99, 102, 241, 0.35) !important;
+    }
+
+    /* Rendered DOCX Typography */
+    .docx-content {
+      font-family: 'Inter', system-ui, sans-serif;
+      line-height: 1.65;
+      color: #1e293b;
+    }
+    .dark .docx-content {
+      color: #e2e8f0;
+    }
+    .docx-content h1 { font-size: 1.75rem; font-weight: 700; margin: 1.25rem 0 0.65rem; line-height: 1.25; }
+    .docx-content h2 { font-size: 1.4rem; font-weight: 600; margin: 1.15rem 0 0.5rem; }
+    .docx-content h3 { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 0.4rem; }
+    .docx-content p { margin-bottom: 0.75rem; }
+    .docx-content ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+    .docx-content ol { list-style-type: decimal; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+    .docx-content table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.875rem; }
+    .docx-content th, .docx-content td { border: 1px solid #cbd5e1; padding: 0.5rem 0.75rem; text-align: left; }
+    .dark .docx-content th, .dark .docx-content td { border-color: #334155; }
+    .docx-content img { max-width: 100%; height: auto; border-radius: 0.5rem; margin: 0.75rem 0; }
+
+    /* Rendered Spreadsheet Tables */
+    .xlsx-table {
+      border-collapse: collapse;
+      width: max-content;
+      min-width: 100%;
+      font-size: 0.8125rem;
+    }
+    .xlsx-table th, .xlsx-table td {
+      border: 1px solid #e2e8f0;
+      padding: 0.45rem 0.75rem;
+      white-space: nowrap;
+      max-width: 320px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dark .xlsx-table th, .dark .xlsx-table td {
+      border-color: #334155;
+    }
+    .xlsx-table tr:first-child td,
+    .xlsx-table th {
+      background-color: #f1f5f9;
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+    .dark .xlsx-table tr:first-child td,
+    .dark .xlsx-table th {
+      background-color: #1e293b;
+    }
+    .xlsx-table tr:nth-child(even) td {
+      background-color: rgba(248, 250, 252, 0.7);
+    }
+    .dark .xlsx-table tr:nth-child(even) td {
+      background-color: rgba(30, 41, 59, 0.4);
+    }
+
+    /* Drag highlight transition */
+    .drop-active {
+      border-color: #6366f1 !important;
+      background-color: rgba(99, 102, 241, 0.08) !important;
+    }
+
+    /* Whiteboard Canvas Touch Action */
+    #wbCanvas {
+      touch-action: none;
+      cursor: crosshair;
+    }
+    #wbCanvas.read-only {
+      cursor: not-allowed;
+    }
+    #wbCanvas.tool-text {
+      cursor: text;
+    }
+    #wbCanvas.tool-eraser {
+      cursor: cell;
+    }
+    .wb-overlay-item {
+      position: absolute;
+      transform: translate(0, 0);
+      pointer-events: auto;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased h-screen flex flex-col overflow-hidden transition-colors duration-200">
+
+  <!-- GLOBAL DASHBOARD TOOLBAR -->
+  <header class="flex-none bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-5 py-2 shadow-sm z-30">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <!-- Brand & Subtitle -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold tracking-tight leading-tight">DualView Studio</h1>
+            <span id="roleBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">Teacher</span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Dual Docs + Real-Time Collaborative Whiteboard</p>
+        </div>
+      </div>
+
+      <!-- Global Actions -->
+      <div class="flex items-center flex-wrap gap-1.5 sm:gap-2">
+        <!-- Document Layout Switcher -->
+        <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700" role="group" aria-label="Layout Toggle">
+          <button id="btnLayoutSide" title="Docs Side-by-Side" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg transition-all bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="3" y="4" width="7.5" height="16" rx="1.5"></rect>
+              <rect x="13.5" y="4" width="7.5" height="16" rx="1.5"></rect>
+            </svg>
+            <span class="hidden xl:inline">Side</span>
+          </button>
+          <button id="btnLayoutStack" title="Docs Stacked" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="4" y="3" width="16" height="7.5" rx="1.5"></rect>
+              <rect x="4" y="13.5" width="16" height="7.5" rx="1.5"></rect>
+            </svg>
+            <span class="hidden xl:inline">Stack</span>
+          </button>
+        </div>
+
+        <!-- Whiteboard View Position Switcher -->
+        <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700" role="group" aria-label="Whiteboard Position">
+          <button id="btnWbOff" title="Hide Whiteboard (Docs Only)" class="px-2 py-1 text-xs font-medium rounded-lg transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Docs</button>
+          <button id="btnWbBeside" title="Whiteboard Beside Docs" class="px-2 py-1 text-xs font-medium rounded-lg transition-all bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm">WB Beside</button>
+          <button id="btnWbBelow" title="Whiteboard Below Docs" class="px-2 py-1 text-xs font-medium rounded-lg transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">WB Below</button>
+          <button id="btnWbFull" title="Full-Screen Whiteboard" class="px-2 py-1 text-xs font-medium rounded-lg transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">WB Full</button>
+        </div>
+
+        <!-- Room & Share Controls -->
+        <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1">
+          <span id="roomCodeLabel" class="text-[11px] font-mono font-bold text-indigo-600 dark:text-indigo-400 px-1" title="Current Room Code">LOCAL</span>
+          <button id="btnRoomModal" title="Create or Join Shared Room" class="px-2 py-1 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
+            Room / Share
+          </button>
+          <button id="btnCopyInvite" title="Copy Student Invite Link" class="hidden p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          </button>
+        </div>
+
+        <!-- 50/50 Reset Split -->
+        <button id="btnResetSplit" title="Reset doc split ratio to 50/50" class="hidden sm:inline-flex items-center px-2.5 py-1.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
+          50/50
+        </button>
+
+        <!-- Sync Scroll Toggle -->
+        <button id="btnSyncScroll" title="Synchronize scrolling between Book A and Book B" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-700 dark:text-slate-300">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+          </svg>
+          <span class="hidden md:inline">Sync</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button id="btnThemeToggle" title="Toggle Dark / Light Theme" class="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors" aria-label="Toggle Theme">
+          <svg id="iconSun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="5"></circle>
+            <path stroke-linecap="round" d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path>
+          </svg>
+          <svg id="iconMoon" class="w-4 h-4 block dark:hidden text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MASTER SHELL: DOCS + COLLABORATIVE WHITEBOARD -->
+  <div id="masterShell" class="flex-1 flex flex-row min-h-0 overflow-hidden p-2 sm:p-3 gap-2">
+
+    <!-- MAIN DUAL WORKSPACE (Book A + Book B) -->
+    <main id="workspace" class="flex-1 flex flex-row min-w-0 min-h-0 overflow-hidden gap-0">
+      <!-- Panel A Container -->
+      <section id="panelA" class="flex flex-col min-w-0 min-h-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors" style="flex: 0 0 calc(50% - 4px);">
+      </section>
+
+      <!-- Draggable Divider -->
+      <div id="resizer" class="resizer-horizontal flex items-center justify-center group rounded-full hover:bg-indigo-500/15 transition-colors my-1 mx-0" title="Drag to resize panels">
+        <div id="resizerGrip" class="w-1 h-10 rounded-full bg-slate-300 dark:bg-slate-700 group-hover:bg-indigo-500 transition-colors"></div>
+      </div>
+
+      <!-- Panel B Container -->
+      <section id="panelB" class="flex flex-col min-w-0 min-h-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors flex-1">
+      </section>
+    </main>
+
+    <!-- COLLABORATIVE WHITEBOARD PANEL -->
+    <section id="wbSection" class="flex flex-col min-w-0 min-h-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors" style="flex: 0 0 44%;">
+      <!-- Whiteboard Header & Teacher Controls -->
+      <div class="flex-none bg-slate-50/90 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300">
+            Whiteboard
+          </span>
+          <span id="wbStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            Can Write
+          </span>
+        </div>
+
+        <div class="flex items-center flex-wrap gap-1.5">
+          <!-- Teacher-Only Global Toggle -->
+          <button id="btnToggleAllWrite" class="hidden px-2 py-1 text-[11px] font-semibold rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors">
+            Enable All Student Writing
+          </button>
+
+          <!-- Participants Toggle -->
+          <button id="btnToggleParticipants" class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span id="participantCount">1</span>
+          </button>
+
+          <!-- Teacher-Only Save Board -->
+          <button id="btnSaveBoard" title="Save snapshot to room & cloud" class="hidden px-2 py-1 text-[11px] font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">
+            Save
+          </button>
+
+          <!-- Download PNG (available to everyone) -->
+          <button id="btnExportPng" title="Download Whiteboard as PNG" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          </button>
+
+          <!-- Divider -->
+          <div class="w-px h-4 bg-slate-300 dark:bg-slate-700 mx-0.5"></div>
+
+          <!-- Minimize Whiteboard Button (−) -->
+          <button id="btnWbMinimize" title="Minimize Whiteboard" aria-label="Minimize Whiteboard" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-300 dark:hover:bg-amber-900/30 dark:hover:text-amber-400 transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" d="M5 12h14"/>
+            </svg>
+          </button>
+
+          <!-- Maximize / Restore Whiteboard Button (⤢ / ⤡) -->
+          <button id="btnWbMaximize" title="Maximize Whiteboard" aria-label="Maximize Whiteboard" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 dark:hover:bg-indigo-900/30 dark:hover:text-indigo-400 transition-colors">
+            <!-- Expand Icon (shown when normal) -->
+            <svg id="iconWbExpand" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+            </svg>
+            <!-- Restore / Compress Icon (shown when maximized) -->
+            <svg id="iconWbRestore" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Drawing Toolbar -->
+      <div id="wbToolbar" class="flex-none bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 flex flex-wrap items-center gap-2">
+        <!-- Tool buttons -->
+        <div class="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
+          <button data-wb-tool="pen" title="Pen (Freehand)" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm">
+            Pen
+          </button>
+          <button data-wb-tool="eraser" title="Eraser (Students erase own strokes; Teacher erases any)" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400">
+            Eraser
+          </button>
+          <button data-wb-tool="text" title="Add Text (click on board)" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400">
+            Text
+          </button>
+          <button data-wb-tool="math" title="Add Math Equation (LaTeX)" class="wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400">
+            f(x) Math
+          </button>
+        </div>
+
+        <!-- Color Presets + Picker -->
+        <div class="flex items-center gap-1">
+          <button data-wb-color="#1e293b" class="wb-color-btn w-5 h-5 rounded-full bg-slate-800 ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-slate-900"></button>
+          <button data-wb-color="#ef4444" class="wb-color-btn w-5 h-5 rounded-full bg-red-500"></button>
+          <button data-wb-color="#2563eb" class="wb-color-btn w-5 h-5 rounded-full bg-blue-600"></button>
+          <button data-wb-color="#16a34a" class="wb-color-btn w-5 h-5 rounded-full bg-green-600"></button>
+          <button data-wb-color="#9333ea" class="wb-color-btn w-5 h-5 rounded-full bg-purple-600"></button>
+          <input id="wbColorPicker" type="color" value="#1e293b" title="Custom color" class="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" />
+        </div>
+
+        <!-- Thickness Slider -->
+        <div class="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <input id="wbThickness" type="range" min="1" max="24" value="3" class="w-16 accent-indigo-600" />
+          <span id="wbThicknessLabel" class="w-5 font-mono">3px</span>
+        </div>
+
+        <!-- Undo / Redo / Erase All -->
+        <div class="flex items-center gap-1 ml-auto">
+          <button id="btnWbUndo" title="Undo" class="px-2 py-1 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40">Undo</button>
+          <button id="btnWbRedo" title="Redo" class="px-2 py-1 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40">Redo</button>
+          <button id="btnWbClearAll" title="Erase Entire Board (Teacher Only)" class="hidden px-2 py-1 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/50">
+            Erase All
+          </button>
+        </div>
+      </div>
+
+      <!-- Canvas Area + Optional Participants Drawer -->
+      <div class="relative flex-1 flex min-h-0 overflow-hidden">
+        <!-- Read-only overlay banner for students -->
+        <div id="wbReadOnlyBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-full bg-slate-900/85 text-white text-xs font-medium shadow-lg flex items-center gap-2 pointer-events-none">
+          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          Read-Only Mode (Teacher controls writing)
+        </div>
+
+        <!-- Drawing Stage -->
+        <div id="wbCanvasWrap" class="relative flex-1 bg-white dark:bg-slate-950 overflow-hidden">
+          <canvas id="wbCanvas" class="w-full h-full block"></canvas>
+          <div id="wbOverlays" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+        </div>
+
+        <!-- Connected Participants Drawer -->
+        <aside id="participantsDrawer" class="hidden w-56 flex-none border-l border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-col">
+          <div class="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Participants</span>
+            <button id="btnCloseParticipants" class="text-slate-400 hover:text-slate-600 dark:hover:text-white">&times;</button>
+          </div>
+          <div id="participantsList" class="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs"></div>
+          <div id="teacherHintBox" class="hidden p-2 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-500 dark:text-slate-400">
+            Toggle individual student writing permissions using the switch next to their name.
+          </div>
+        </aside>
+      </div>
+    </section>
+  </div>
+
+  <!-- FLOATING RESTORE BAR (shown when Whiteboard is minimized) -->
+  <div id="wbMinimizedBar" class="hidden fixed bottom-4 right-4 z-40 flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl px-3 py-2 transition-all">
+    <span class="w-2 h-2 rounded-full bg-purple-500"></span>
+    <span class="text-xs font-bold text-slate-700 dark:text-slate-200 mr-1">Whiteboard</span>
+    <button id="btnWbRestoreFromMin" title="Restore Whiteboard" aria-label="Restore Whiteboard" class="p-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/30 transition-colors">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" d="M12 5v14M5 12h14"/>
+      </svg>
+    </button>
+    <button id="btnWbMaxFromMin" title="Maximize Whiteboard" aria-label="Maximize Whiteboard" class="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/20 dark:hover:text-indigo-300 transition-colors">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- UNIFIED DOCKED RESTORE BAR FOR BOOK A & BOOK B -->
+  <div id="docMinimizedDock" class="hidden fixed bottom-4 left-4 z-40 flex flex-wrap items-center gap-2 max-w-[calc(100vw-2rem)]">
+    <!-- Book A Restore Pill -->
+    <div id="panelAMinimizedBar" class="hidden flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl px-3 py-2 transition-all">
+      <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+      <span id="panelAMinLabel" class="text-xs font-bold text-slate-700 dark:text-slate-200 mr-1 max-w-[160px] truncate">Book A: Empty</span>
+      <button id="btnPanelARestoreFromMin" title="Restore Book A" aria-label="Restore Book A" class="p-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/30 transition-colors">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
+      <button id="btnPanelAMaxFromMin" title="Maximize Book A" aria-label="Maximize Book A" class="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/20 dark:hover:text-indigo-300 transition-colors">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Book B Restore Pill -->
+    <div id="panelBMinimizedBar" class="hidden flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl px-3 py-2 transition-all">
+      <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+      <span id="panelBMinLabel" class="text-xs font-bold text-slate-700 dark:text-slate-200 mr-1 max-w-[160px] truncate">Book B: Empty</span>
+      <button id="btnPanelBRestoreFromMin" title="Restore Book B" aria-label="Restore Book B" class="p-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/30 transition-colors">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
+      <button id="btnPanelBMaxFromMin" title="Maximize Book B" aria-label="Maximize Book B" class="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-300 transition-colors">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- MATH EQUATION MODAL -->
+  <div id="mathModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold">Insert Mathematical Equation (LaTeX)</h2>
+        <button id="btnCloseMathModal" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+      </div>
+      <input id="inputMathLatex" type="text" placeholder="e.g., E = mc^2 or \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}" value="E = mc^2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <div id="mathPreview" class="min-h-[60px] flex items-center justify-center rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3 overflow-x-auto"></div>
+      <div class="flex justify-end gap-2">
+        <button id="btnCancelMath" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700">Cancel</button>
+        <button id="btnInsertMath" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">Place on Board</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg transition-all"></div>
+
+  <script>
+    // Configure PDF.js Worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    /**
+     * Global Workspace State
+     */
+    const globalState = {
+      layout: 'side', // 'side' or 'stack'
+      splitPercent: 50,
+      syncScroll: false,
+      isSyncing: false,
+      panelAMode: 'normal', // 'normal' | 'minimized' | 'maximized'
+      panelBMode: 'normal', // 'normal' | 'minimized' | 'maximized'
+      savedWbHidden: false,
+    };
+
+    /**
+     * Format Badge Colors Helper
+     */
+    function getFormatBadgeClasses(type) {
+      const map = {
+        PDF: 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300',
+        DOCX: 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
+        XLSX: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
+        CSV: 'bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300',
+        PPTX: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
+        TXT: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300',
+        IMG: 'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300',
+      };
+      return map[type] || map.TXT;
+    }
+
+    /**
+     * Escape HTML utility to safely render plain text and XML content
+     */
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    /**
+     * Class representing one independent viewer panel (Book A or Book B)
+     */
+    class DocumentPanel {
+      constructor(id, label, accentClass) {
+        this.id = id;
+        this.label = label;
+        this.accentClass = accentClass;
+        this.container = document.getElementById(id);
+
+        // Panel state
+        this.file = null;
+        this.fileType = null; // PDF, DOCX, XLSX, CSV, PPTX, TXT, IMG
+        this.zoom = 1.0;
+        this.currentPage = 1;
+        this.totalPages = 1;
+
+        // Format-specific cached data
+        this.pdfDoc = null;
+        this.pdfRenderTask = null;
+        this.docxHtml = '';
+        this.workbook = null;
+        this.sheetNames = [];
+        this.currentSheetIndex = 0;
+        this.slides = []; // Array of { title, paragraphs }
+        this.textContent = '';
+        this.imageUrl = null;
+
+        this.renderSkeleton();
+        this.bindEvents();
+      }
+
+      /**
+       * Renders the persistent structure of the panel (toolbar, sheet bar, viewport)
+       */
+      renderSkeleton() {
+        this.container.innerHTML = `
+          <!-- Sticky Panel Toolbar -->
+          <div class="flex-none bg-slate-50/90 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 backdrop-blur-sm z-20">
+            <!-- Left: Label + File Info -->
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="flex-none inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide ${this.accentClass}">
+                ${this.label}
+              </span>
+              <span data-role="format-badge" class="hidden flex-none px-1.5 py-0.5 rounded text-[10px] font-bold uppercase"></span>
+              <span data-role="filename" class="text-xs font-medium text-slate-600 dark:text-slate-300 truncate max-w-[140px] sm:max-w-[200px]" title="No file loaded">
+                No file loaded
+              </span>
+            </div>
+
+            <!-- Right: Independent Controls -->
+            <div class="flex items-center flex-wrap gap-1">
+              <!-- Page / Slide Navigation (visible for PDF & PPTX) -->
+              <div data-role="nav-group" class="hidden items-center gap-1 mr-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-0.5">
+                <button data-action="prev-page" title="Previous Page/Slide" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 transition-colors">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                </button>
+                <input data-role="page-input" type="number" min="1" value="1" class="w-10 text-center text-xs font-medium bg-transparent focus:outline-none focus:ring-1 focus:ring-indigo-500 rounded" />
+                <span data-role="total-pages" class="text-[11px] text-slate-500 dark:text-slate-400 pr-1">/ 1</span>
+                <button data-action="next-page" title="Next Page/Slide" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 transition-colors">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                </button>
+              </div>
+
+              <!-- Zoom Controls -->
+              <div data-role="zoom-group" class="hidden items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-0.5">
+                <button data-action="zoom-out" title="Zoom Out" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M5 12h14"/></svg>
+                </button>
+                <button data-action="zoom-reset" title="Reset Zoom (100%)" data-role="zoom-label" class="px-1.5 text-[11px] font-semibold tabular-nums hover:text-indigo-600 dark:hover:text-indigo-400">
+                  100%
+                </button>
+                <button data-action="zoom-in" title="Zoom In" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14m-7-7h14"/></svg>
+                </button>
+              </div>
+
+              <!-- Open / Replace File -->
+              <button data-action="open-file" title="Choose File" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                <span class="hidden sm:inline">Open</span>
+              </button>
+
+              <!-- Clear / Close File -->
+              <button data-action="clear-file" title="Close File" class="hidden p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+
+              <!-- Divider -->
+              <div class="w-px h-4 bg-slate-300 dark:bg-slate-700 mx-0.5"></div>
+
+              <!-- Minimize Panel Button (−) -->
+              <button data-action="minimize-panel" title="Minimize ${this.label}" aria-label="Minimize ${this.label}" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-300 dark:hover:bg-amber-900/30 dark:hover:text-amber-400 transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" d="M5 12h14"/>
+                </svg>
+              </button>
+
+              <!-- Maximize / Restore Panel Button (⤢ / ⤡) -->
+              <button data-action="maximize-panel" title="Maximize ${this.label}" aria-label="Maximize ${this.label}" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 dark:hover:bg-indigo-900/30 dark:hover:text-indigo-400 transition-colors">
+                <svg data-role="icon-expand" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+                </svg>
+                <svg data-role="icon-restore" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/>
+                </svg>
+              </button>
+
+              <!-- Hidden File Input -->
+              <input data-role="file-input" type="file" class="hidden" accept=".pdf,.docx,.xlsx,.xls,.csv,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,.gif" />
+            </div>
+          </div>
+
+          <!-- Sheet Selector Tabs (Excel / CSV only) -->
+          <div data-role="sheet-bar" class="hidden flex-none bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 overflow-x-auto flex items-center gap-1.5"></div>
+
+          <!-- Scrollable Document Viewport -->
+          <div data-role="viewport" class="relative flex-1 overflow-auto p-3 sm:p-5 bg-slate-50/50 dark:bg-slate-950/40">
+            <!-- Error Banner -->
+            <div data-role="error-banner" class="hidden mb-3 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 px-4 py-3 text-xs flex items-start gap-2">
+              <svg class="w-4 h-4 flex-none mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span data-role="error-text" class="flex-1"></span>
+              <button data-action="dismiss-error" class="font-bold hover:opacity-75">&times;</button>
+            </div>
+
+            <!-- Empty State Dropzone -->
+            <div data-role="empty-state" class="h-full min-h-[280px] flex flex-col items-center justify-center border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-6 text-center transition-all cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-500">
+              <div class="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                </svg>
+              </div>
+              <h2 class="text-sm sm:text-base font-semibold mb-1">Drop a document into ${this.label}</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mb-4 max-w-xs">
+                Drag and drop any supported file directly here, or click to browse from your device.
+              </p>
+              <div class="flex flex-wrap justify-center gap-1.5 mb-5">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">PDF</span>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">DOCX</span>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">XLSX / CSV</span>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">PPTX</span>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">TXT / MD</span>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300">IMG</span>
+              </div>
+              <button data-action="empty-open" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition-colors">
+                Choose File
+              </button>
+            </div>
+
+            <!-- Loading Indicator -->
+            <div data-role="loading" class="hidden h-full min-h-[240px] flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 gap-3">
+              <div class="w-8 h-8 border-3 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" style="border-width:3px;"></div>
+              <span class="text-xs font-medium">Processing document client-side...</span>
+            </div>
+
+            <!-- Active Content Stage -->
+            <div data-role="content-stage" class="hidden flex flex-col items-center min-h-full"></div>
+          </div>
+        `;
+
+        // Cache DOM element references
+        this.els = {
+          filename: this.container.querySelector('[data-role="filename"]'),
+          formatBadge: this.container.querySelector('[data-role="format-badge"]'),
+          navGroup: this.container.querySelector('[data-role="nav-group"]'),
+          pageInput: this.container.querySelector('[data-role="page-input"]'),
+          totalPages: this.container.querySelector('[data-role="total-pages"]'),
+          zoomGroup: this.container.querySelector('[data-role="zoom-group"]'),
+          zoomLabel: this.container.querySelector('[data-role="zoom-label"]'),
+          clearBtn: this.container.querySelector('[data-action="clear-file"]'),
+          fileInput: this.container.querySelector('[data-role="file-input"]'),
+          sheetBar: this.container.querySelector('[data-role="sheet-bar"]'),
+          viewport: this.container.querySelector('[data-role="viewport"]'),
+          emptyState: this.container.querySelector('[data-role="empty-state"]'),
+          loading: this.container.querySelector('[data-role="loading"]'),
+          contentStage: this.container.querySelector('[data-role="content-stage"]'),
+          errorBanner: this.container.querySelector('[data-role="error-banner"]'),
+          errorText: this.container.querySelector('[data-role="error-text"]'),
+          btnMinimize: this.container.querySelector('[data-action="minimize-panel"]'),
+          btnMaximize: this.container.querySelector('[data-action="maximize-panel"]'),
+          iconExpand: this.container.querySelector('[data-role="icon-expand"]'),
+          iconRestore: this.container.querySelector('[data-role="icon-restore"]'),
+        };
+      }
+
+      /**
+       * Bind UI, File Picker, Drag-and-Drop, and Scroll events
+       */
+      bindEvents() {
+        const triggerOpen = () => this.els.fileInput.click();
+        this.container.querySelector('[data-action="open-file"]').addEventListener('click', triggerOpen);
+        this.container.querySelector('[data-action="empty-open"]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          triggerOpen();
+        });
+        this.els.emptyState.addEventListener('click', triggerOpen);
+
+        this.els.fileInput.addEventListener('change', (e) => {
+          const file = e.target.files?.[0];
+          if (file) this.loadFile(file);
+          e.target.value = '';
+        });
+
+        this.els.clearBtn.addEventListener('click', () => this.clear());
+        this.container.querySelector('[data-action="dismiss-error"]').addEventListener('click', () => this.hideError());
+
+        // Minimize / Maximize panel controls
+        this.els.btnMinimize.addEventListener('click', () => {
+          if (typeof window.setDocPanelMode === 'function') {
+            window.setDocPanelMode(this.id, 'minimized');
+          }
+        });
+        this.els.btnMaximize.addEventListener('click', () => {
+          if (typeof window.setDocPanelMode === 'function') {
+            const currentMode = this.id === 'panelA' ? globalState.panelAMode : globalState.panelBMode;
+            window.setDocPanelMode(this.id, currentMode === 'maximized' ? 'normal' : 'maximized');
+          }
+        });
+
+        // Zoom controls
+        this.container.querySelector('[data-action="zoom-in"]').addEventListener('click', () => this.setZoom(this.zoom + 0.15));
+        this.container.querySelector('[data-action="zoom-out"]').addEventListener('click', () => this.setZoom(this.zoom - 0.15));
+        this.container.querySelector('[data-action="zoom-reset"]').addEventListener('click', () => this.setZoom(1.0));
+
+        // Page / Slide Navigation
+        this.container.querySelector('[data-action="prev-page"]').addEventListener('click', () => this.goToPage(this.currentPage - 1));
+        this.container.querySelector('[data-action="next-page"]').addEventListener('click', () => this.goToPage(this.currentPage + 1));
+        this.els.pageInput.addEventListener('change', () => {
+          const val = parseInt(this.els.pageInput.value, 10);
+          if (!Number.isNaN(val)) this.goToPage(val);
+        });
+
+        // Drag and Drop directly into the panel
+        ['dragenter', 'dragover'].forEach(evtName => {
+          this.container.addEventListener(evtName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.container.classList.add('drop-active');
+          });
+        });
+        ['dragleave', 'drop'].forEach(evtName => {
+          this.container.addEventListener(evtName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.container.classList.remove('drop-active');
+          });
+        });
+        this.container.addEventListener('drop', (e) => {
+          const file = e.dataTransfer?.files?.[0];
+          if (file) this.loadFile(file);
+        });
+
+        // Sync Scroll handler
+        this.els.viewport.addEventListener('scroll', () => {
+          if (!globalState.syncScroll || globalState.isSyncing) return;
+          const other = this.id === 'panelA' ? panelB : panelA;
+          const myMax = this.els.viewport.scrollHeight - this.els.viewport.clientHeight;
+          const otherMax = other.els.viewport.scrollHeight - other.els.viewport.clientHeight;
+          if (myMax <= 0 || otherMax <= 0) return;
+
+          globalState.isSyncing = true;
+          const ratio = this.els.viewport.scrollTop / myMax;
+          other.els.viewport.scrollTop = ratio * otherMax;
+          requestAnimationFrame(() => {
+            globalState.isSyncing = false;
+          });
+        });
+      }
+
+      showError(msg) {
+        this.els.errorText.textContent = msg;
+        this.els.errorBanner.classList.remove('hidden');
+      }
+
+      hideError() {
+        this.els.errorBanner.classList.add('hidden');
+      }
+
+      setLoading(isLoading) {
+        this.els.loading.classList.toggle('hidden', !isLoading);
+        if (isLoading) {
+          this.els.emptyState.classList.add('hidden');
+          this.els.contentStage.classList.add('hidden');
+        }
+      }
+
+      clear() {
+        if (this.imageUrl) {
+          URL.revokeObjectURL(this.imageUrl);
+          this.imageUrl = null;
+        }
+        this.file = null;
+        this.fileType = null;
+        this.pdfDoc = null;
+        this.workbook = null;
+        this.sheetNames = [];
+        this.slides = [];
+        this.docxHtml = '';
+        this.textContent = '';
+        this.zoom = 1.0;
+        this.currentPage = 1;
+        this.totalPages = 1;
+
+        this.els.filename.textContent = 'No file loaded';
+        this.els.filename.title = 'No file loaded';
+        this.els.formatBadge.classList.add('hidden');
+        this.els.navGroup.classList.add('hidden');
+        this.els.navGroup.classList.remove('inline-flex');
+        this.els.zoomGroup.classList.add('hidden');
+        this.els.zoomGroup.classList.remove('inline-flex');
+        this.els.clearBtn.classList.add('hidden');
+        this.els.sheetBar.classList.add('hidden');
+        this.els.contentStage.classList.add('hidden');
+        this.els.contentStage.innerHTML = '';
+        this.els.emptyState.classList.remove('hidden');
+        this.hideError();
+        if (typeof window.updateDocMinLabels === 'function') window.updateDocMinLabels();
+      }
+
+      updateHeaderControls() {
+        this.els.filename.textContent = this.file.name;
+        this.els.filename.title = this.file.name;
+        if (typeof window.updateDocMinLabels === 'function') window.updateDocMinLabels();
+        this.els.formatBadge.className = `flex-none px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${getFormatBadgeClasses(this.fileType)}`;
+
+        this.els.clearBtn.classList.remove('hidden');
+        this.els.zoomGroup.classList.remove('hidden');
+        this.els.zoomGroup.classList.add('inline-flex');
+        this.els.zoomLabel.textContent = `${Math.round(this.zoom * 100)}%`;
+
+        const needsNav = this.fileType === 'PDF' || this.fileType === 'PPTX';
+        if (needsNav) {
+          this.els.navGroup.classList.remove('hidden');
+          this.els.navGroup.classList.add('inline-flex');
+          this.els.pageInput.value = this.currentPage;
+          this.els.pageInput.max = this.totalPages;
+          this.els.totalPages.textContent = `/ ${this.totalPages}`;
+        } else {
+          this.els.navGroup.classList.add('hidden');
+          this.els.navGroup.classList.remove('inline-flex');
+        }
+      }
+
+      setZoom(newZoom) {
+        this.zoom = Math.max(0.4, Math.min(3.0, newZoom));
+        this.els.zoomLabel.textContent = `${Math.round(this.zoom * 100)}%`;
+        this.renderCurrentView();
+      }
+
+      goToPage(page) {
+        const target = Math.max(1, Math.min(this.totalPages, page));
+        if (target === this.currentPage && this.els.pageInput.value == target) return;
+        this.currentPage = target;
+        this.els.pageInput.value = target;
+        this.renderCurrentView();
+        this.els.viewport.scrollTop = 0;
+      }
+
+      async loadFile(file) {
+        this.hideError();
+        this.setLoading(true);
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+
+        try {
+          if (this.imageUrl) {
+            URL.revokeObjectURL(this.imageUrl);
+            this.imageUrl = null;
+          }
+
+          this.file = file;
+          this.zoom = 1.0;
+          this.currentPage = 1;
+          this.totalPages = 1;
+          this.els.sheetBar.classList.add('hidden');
+
+          if (ext === 'pdf') {
+            this.fileType = 'PDF';
+            const buffer = await file.arrayBuffer();
+            this.pdfDoc = await pdfjsLib.getDocument({ data: buffer }).promise;
+            this.totalPages = this.pdfDoc.numPages;
+          } else if (ext === 'docx') {
+            this.fileType = 'DOCX';
+            const buffer = await file.arrayBuffer();
+            const result = await mammoth.convertToHtml({ arrayBuffer: buffer });
+            this.docxHtml = result.value || '<p class="text-slate-400 italic">This document appears to be empty.</p>';
+          } else if (['xlsx', 'xls', 'csv'].includes(ext)) {
+            this.fileType = ext === 'csv' ? 'CSV' : 'XLSX';
+            const buffer = await file.arrayBuffer();
+            this.workbook = XLSX.read(buffer, { type: 'array' });
+            this.sheetNames = this.workbook.SheetNames;
+            this.currentSheetIndex = 0;
+            this.renderSheetTabs();
+          } else if (ext === 'pptx') {
+            this.fileType = 'PPTX';
+            const buffer = await file.arrayBuffer();
+            await this.parsePptx(buffer);
+            this.totalPages = Math.max(1, this.slides.length);
+          } else if (['txt', 'md', 'json', 'log'].includes(ext)) {
+            this.fileType = 'TXT';
+            this.textContent = await file.text();
+          } else if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
+            this.fileType = 'IMG';
+            this.imageUrl = URL.createObjectURL(file);
+          } else {
+            throw new Error(`Unsupported file format ".${ext}". Please open a PDF, DOCX, XLSX, CSV, PPTX, TXT, MD, or Image file.`);
+          }
+
+          this.setLoading(false);
+          this.els.emptyState.classList.add('hidden');
+          this.els.contentStage.classList.remove('hidden');
+          this.updateHeaderControls();
+          await this.renderCurrentView();
+        } catch (err) {
+          console.error(err);
+          this.clear();
+          this.showError(err.message || 'Could not read this file. It may be corrupted or password-protected.');
+        }
+      }
+
+      /**
+       * Parse PPTX slides client-side using JSZip + XML DOMParser
+       */
+      async parsePptx(arrayBuffer) {
+        const zip = await JSZip.loadAsync(arrayBuffer);
+        const slideFiles = Object.keys(zip.files)
+          .filter(name => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+          .sort((a, b) => {
+            const numA = parseInt(a.match(/slide(\d+)\.xml/)[1], 10);
+            const numB = parseInt(b.match(/slide(\d+)\.xml/)[1], 10);
+            return numA - numB;
+          });
+
+        if (slideFiles.length === 0) {
+          throw new Error('No slides found inside this PowerPoint file.');
+        }
+
+        const parser = new DOMParser();
+        this.slides = [];
+
+        for (let i = 0; i < slideFiles.length; i++) {
+          const xmlText = await zip.files[slideFiles[i]].async('string');
+          const doc = parser.parseFromString(xmlText, 'application/xml');
+          const paragraphs = [];
+
+          // Collect all paragraph nodes <a:p>
+          const pNodes = doc.getElementsByTagName('a:p');
+          for (let j = 0; j < pNodes.length; j++) {
+            const tNodes = pNodes[j].getElementsByTagName('a:t');
+            let line = '';
+            for (let k = 0; k < tNodes.length; k++) {
+              line += tNodes[k].textContent;
+            }
+            const trimmed = line.trim();
+            if (trimmed) paragraphs.push(trimmed);
+          }
+
+          this.slides.push({
+            number: i + 1,
+            title: paragraphs[0] || `Slide ${i + 1}`,
+            body: paragraphs.slice(1),
+          });
+        }
+      }
+
+      /**
+       * Render Sheet selector tabs for Excel/CSV files
+       */
+      renderSheetTabs() {
+        if (!this.sheetNames || this.sheetNames.length <= 1) {
+          this.els.sheetBar.classList.add('hidden');
+          return;
+        }
+        this.els.sheetBar.classList.remove('hidden');
+        this.els.sheetBar.innerHTML = '';
+
+        this.sheetNames.forEach((name, idx) => {
+          const btn = document.createElement('button');
+          const isActive = idx === this.currentSheetIndex;
+          btn.textContent = name;
+          btn.className = `px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap transition-colors ${
+            isActive
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+          }`;
+          btn.addEventListener('click', () => {
+            this.currentSheetIndex = idx;
+            this.renderSheetTabs();
+            this.renderCurrentView();
+          });
+          this.els.sheetBar.appendChild(btn);
+        });
+      }
+
+      /**
+       * Main dispatcher for rendering the active file based on format, page, and zoom
+       */
+      async renderCurrentView() {
+        if (!this.fileType) return;
+
+        if (this.fileType === 'PDF') {
+          await this.renderPdfPage();
+        } else if (this.fileType === 'DOCX') {
+          this.els.contentStage.innerHTML = `
+            <div class="w-full max-w-3xl bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 sm:p-10 docx-content origin-top transition-transform"
+                 style="font-size: ${this.zoom}rem;">
+              ${this.docxHtml}
+            </div>
+          `;
+        } else if (this.fileType === 'XLSX' || this.fileType === 'CSV') {
+          const sheetName = this.sheetNames[this.currentSheetIndex];
+          const sheet = this.workbook.Sheets[sheetName];
+          const rawHtml = XLSX.utils.sheet_to_html(sheet, { id: `sheet-${this.id}`, editable: false });
+          this.els.contentStage.innerHTML = `
+            <div class="w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
+              <div class="xlsx-wrapper" style="zoom: ${this.zoom};">
+                ${rawHtml.replace('<table', '<table class="xlsx-table"')}
+              </div>
+            </div>
+          `;
+        } else if (this.fileType === 'PPTX') {
+          const slide = this.slides[this.currentPage - 1];
+          const bodyHtml = slide.body.length
+            ? `<ul class="space-y-2.5 text-slate-700 dark:text-slate-200 list-disc pl-6">
+                ${slide.body.map(p => `<li>${escapeHtml(p)}</li>`).join('')}
+               </ul>`
+            : `<p class="text-slate-400 italic">No additional text extracted on this slide.</p>`;
+
+          this.els.contentStage.innerHTML = `
+            <div class="w-full max-w-3xl flex flex-col gap-3">
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-md p-6 sm:p-10 min-h-[340px] flex flex-col justify-start"
+                   style="font-size: ${this.zoom}rem;">
+                <div class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
+                  <span>Slide ${slide.number} of ${this.totalPages}</span>
+                  <span>Presentation</span>
+                </div>
+                <h2 class="text-[1.4em] font-bold text-slate-900 dark:text-white mb-5 leading-snug">
+                  ${escapeHtml(slide.title)}
+                </h2>
+                <div class="text-[0.95em] leading-relaxed">
+                  ${bodyHtml}
+                </div>
+              </div>
+              <p class="text-[11px] text-center text-slate-500 dark:text-slate-400">
+                Note: Text &amp; slide order are extracted directly from the .pptx file client-side. Embedded images, charts, and animations are not rendered.
+              </p>
+            </div>
+          `;
+        } else if (this.fileType === 'TXT') {
+          this.els.contentStage.innerHTML = `
+            <pre class="w-full max-w-4xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 sm:p-8 shadow-sm whitespace-pre-wrap break-words font-mono text-slate-800 dark:text-slate-200"
+                 style="font-size: ${Math.max(0.65, 0.875 * this.zoom)}rem;">${escapeHtml(this.textContent)}</pre>
+          `;
+        } else if (this.fileType === 'IMG') {
+          this.els.contentStage.innerHTML = `
+            <div class="flex items-center justify-center p-2">
+              <img src="${this.imageUrl}" alt="${escapeHtml(this.file.name)}"
+                   class="rounded-xl shadow-md border border-slate-200 dark:border-slate-800 transition-all"
+                   style="max-width: none; width: ${Math.round(100 * this.zoom)}%; max-height: none;" />
+            </div>
+          `;
+        }
+      }
+
+      /**
+       * Render the active PDF page onto a high-DPI canvas
+       */
+      async renderPdfPage() {
+        if (!this.pdfDoc) return;
+        if (this.pdfRenderTask) {
+          try { this.pdfRenderTask.cancel(); } catch (_) {}
+        }
+
+        const page = await this.pdfDoc.getPage(this.currentPage);
+        const viewport = page.getViewport({ scale: this.zoom * 1.25 });
+
+        this.els.contentStage.innerHTML = '';
+        const canvas = document.createElement('canvas');
+        canvas.className = 'rounded-xl shadow-md border border-slate-200 dark:border-slate-800 bg-white max-w-none';
+        const ctx = canvas.getContext('2d');
+        const outputScale = window.devicePixelRatio || 1;
+
+        canvas.width = Math.floor(viewport.width * outputScale);
+        canvas.height = Math.floor(viewport.height * outputScale);
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+        const transform = outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : null;
+        this.els.contentStage.appendChild(canvas);
+
+        this.pdfRenderTask = page.render({ canvasContext: ctx, transform, viewport });
+        try {
+          await this.pdfRenderTask.promise;
+        } catch (err) {
+          if (err?.name !== 'RenderingCancelledException') {
+            console.error(err);
+          }
+        }
+      }
+    }
+
+    // Initialize Both Independent Panels
+    const panelA = new DocumentPanel('panelA', 'Book A', 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300');
+    const panelB = new DocumentPanel('panelB', 'Book B', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300');
+
+    // Global Controls DOM References
+    const workspace = document.getElementById('workspace');
+    const resizer = document.getElementById('resizer');
+    const resizerGrip = document.getElementById('resizerGrip');
+    const panelAEl = document.getElementById('panelA');
+    const panelBEl = document.getElementById('panelB');
+    const wbSectionEl = document.getElementById('wbSection');
+    const btnLayoutSide = document.getElementById('btnLayoutSide');
+    const btnLayoutStack = document.getElementById('btnLayoutStack');
+    const btnResetSplit = document.getElementById('btnResetSplit');
+    const btnSyncScroll = document.getElementById('btnSyncScroll');
+    const btnThemeToggle = document.getElementById('btnThemeToggle');
+
+    // Update minimized restore pill labels with active filenames
+    window.updateDocMinLabels = function () {
+      const aLabel = document.getElementById('panelAMinLabel');
+      const bLabel = document.getElementById('panelBMinLabel');
+      if (aLabel) aLabel.textContent = `Book A: ${panelA.file ? panelA.file.name : 'Empty'}`;
+      if (bLabel) bLabel.textContent = `Book B: ${panelB.file ? panelB.file.name : 'Empty'}`;
+    };
+
+    // Unified Minimize / Maximize / Restore handler for Book A & Book B
+    window.setDocPanelMode = function (panelId, targetMode) {
+      const isA = panelId === 'panelA';
+      if (isA) {
+        globalState.panelAMode = targetMode;
+        if (targetMode === 'maximized' && globalState.panelBMode === 'maximized') {
+          globalState.panelBMode = 'normal';
+        }
+      } else {
+        globalState.panelBMode = targetMode;
+        if (targetMode === 'maximized' && globalState.panelAMode === 'maximized') {
+          globalState.panelAMode = 'normal';
+        }
+      }
+      applyDocPanelModes();
+    };
+
+    function applyDocPanelModes() {
+      const aMode = globalState.panelAMode;
+      const bMode = globalState.panelBMode;
+      const anyMax = aMode === 'maximized' || bMode === 'maximized';
+      const bothMin = aMode === 'minimized' && bMode === 'minimized';
+
+      // Update panel header maximize/restore icons & tooltips
+      const syncHeaderIcons = (panel, mode) => {
+        const isMax = mode === 'maximized';
+        panel.els.iconExpand.classList.toggle('hidden', isMax);
+        panel.els.iconRestore.classList.toggle('hidden', !isMax);
+        panel.els.btnMaximize.title = isMax ? `Restore ${panel.label}` : `Maximize ${panel.label}`;
+        panel.els.btnMaximize.setAttribute('aria-label', panel.els.btnMaximize.title);
+      };
+      syncHeaderIcons(panelA, aMode);
+      syncHeaderIcons(panelB, bMode);
+
+      // Update docked restore pills
+      const dock = document.getElementById('docMinimizedDock');
+      const aBar = document.getElementById('panelAMinimizedBar');
+      const bBar = document.getElementById('panelBMinimizedBar');
+      aBar.classList.toggle('hidden', aMode !== 'minimized');
+      bBar.classList.toggle('hidden', bMode !== 'minimized');
+      dock.classList.toggle('hidden', aMode !== 'minimized' && bMode !== 'minimized');
+      window.updateDocMinLabels();
+
+      // Handle Whiteboard visibility when a doc panel is maximized
+      if (anyMax) {
+        if (!wbSectionEl.classList.contains('hidden')) {
+          globalState.savedWbHidden = false;
+          wbSectionEl.classList.add('hidden');
+        }
+        workspace.classList.remove('hidden');
+        resizer.classList.add('hidden');
+        if (aMode === 'maximized') {
+          panelAEl.classList.remove('hidden');
+          panelBEl.classList.add('hidden');
+          panelAEl.style.flex = '1 1 100%';
+        } else {
+          panelBEl.classList.remove('hidden');
+          panelAEl.classList.add('hidden');
+          panelBEl.style.flex = '1 1 100%';
+        }
+      } else {
+        // Restore whiteboard if it was previously visible
+        if (typeof globalState.savedWbHidden === 'boolean' && !globalState.savedWbHidden) {
+          wbSectionEl.classList.remove('hidden');
+        }
+
+        if (bothMin) {
+          workspace.classList.add('hidden');
+          if (!wbSectionEl.classList.contains('hidden')) {
+            wbSectionEl.style.flex = '1 1 100%';
+          }
+        } else {
+          workspace.classList.remove('hidden');
+          if (aMode === 'minimized') {
+            panelAEl.classList.add('hidden');
+            panelBEl.classList.remove('hidden');
+            resizer.classList.add('hidden');
+            panelBEl.style.flex = '1 1 100%';
+          } else if (bMode === 'minimized') {
+            panelBEl.classList.add('hidden');
+            panelAEl.classList.remove('hidden');
+            resizer.classList.add('hidden');
+            panelAEl.style.flex = '1 1 100%';
+          } else {
+            panelAEl.classList.remove('hidden');
+            panelBEl.classList.remove('hidden');
+            resizer.classList.remove('hidden');
+            panelAEl.style.flex = `0 0 calc(${globalState.splitPercent}% - 4px)`;
+            panelBEl.style.flex = '1';
+          }
+        }
+      }
+
+      // Trigger responsive redraw for canvas/PDF/spreadsheet layouts
+      requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    }
+
+    // Bind docked restore pill buttons
+    document.getElementById('btnPanelARestoreFromMin').addEventListener('click', () => window.setDocPanelMode('panelA', 'normal'));
+    document.getElementById('btnPanelAMaxFromMin').addEventListener('click', () => window.setDocPanelMode('panelA', 'maximized'));
+    document.getElementById('btnPanelBRestoreFromMin').addEventListener('click', () => window.setDocPanelMode('panelB', 'normal'));
+    document.getElementById('btnPanelBMaxFromMin').addEventListener('click', () => window.setDocPanelMode('panelB', 'maximized'));
+
+    // Copy to Clipboard (iFrame safe)
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Invite link copied to clipboard!');
+      } catch (_) {
+        showToast('Copy failed — please copy manually.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // Whiteboard Layout Switcher
+    const masterShell = document.getElementById('masterShell');
+    const workspaceEl = document.getElementById('workspace');
+    const wbSection = document.getElementById('wbSection');
+    const btnWbOff = document.getElementById('btnWbOff');
+    const btnWbBeside = document.getElementById('btnWbBeside');
+    const btnWbBelow = document.getElementById('btnWbBelow');
+    const btnWbFull = document.getElementById('btnWbFull');
+    const btnWbMinimize = document.getElementById('btnWbMinimize');
+    const btnWbMaximize = document.getElementById('btnWbMaximize');
+    const iconWbExpand = document.getElementById('iconWbExpand');
+    const iconWbRestore = document.getElementById('iconWbRestore');
+    const wbMinimizedBar = document.getElementById('wbMinimizedBar');
+    const btnWbRestoreFromMin = document.getElementById('btnWbRestoreFromMin');
+    const btnWbMaxFromMin = document.getElementById('btnWbMaxFromMin');
+
+    let currentWbMode = 'beside';
+    let lastNonFullWbMode = 'beside';
+
+    function setWbLayout(mode) {
+      currentWbMode = mode;
+      if (mode === 'beside' || mode === 'below') {
+        lastNonFullWbMode = mode;
+      }
+
+      const activeCls = 'px-2 py-1 text-xs font-medium rounded-lg transition-all bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm';
+      const idleCls = 'px-2 py-1 text-xs font-medium rounded-lg transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+      btnWbOff.className = mode === 'off' ? activeCls : idleCls;
+      btnWbBeside.className = mode === 'beside' ? activeCls : idleCls;
+      btnWbBelow.className = mode === 'below' ? activeCls : idleCls;
+      btnWbFull.className = mode === 'full' ? activeCls : idleCls;
+
+      // Update Maximize / Restore button icon and tooltip
+      const isMax = mode === 'full';
+      iconWbExpand.classList.toggle('hidden', isMax);
+      iconWbRestore.classList.toggle('hidden', !isMax);
+      btnWbMaximize.title = isMax ? 'Restore Whiteboard' : 'Maximize Whiteboard';
+      btnWbMaximize.setAttribute('aria-label', btnWbMaximize.title);
+
+      // Show floating restore pill only when minimized ('off')
+      wbMinimizedBar.classList.toggle('hidden', mode !== 'off');
+
+      if (mode === 'off') {
+        workspaceEl.classList.remove('hidden');
+        wbSection.classList.add('hidden');
+      } else if (mode === 'beside') {
+        masterShell.classList.remove('flex-col');
+        masterShell.classList.add('flex-row');
+        workspaceEl.classList.remove('hidden');
+        wbSection.classList.remove('hidden');
+        wbSection.style.flex = '0 0 44%';
+      } else if (mode === 'below') {
+        masterShell.classList.remove('flex-row');
+        masterShell.classList.add('flex-col');
+        workspaceEl.classList.remove('hidden');
+        wbSection.classList.remove('hidden');
+        wbSection.style.flex = '0 0 46%';
+      } else if (mode === 'full') {
+        workspaceEl.classList.add('hidden');
+        wbSection.classList.remove('hidden');
+        wbSection.style.flex = '1 1 100%';
+      }
+      requestAnimationFrame(() => resizeCanvas());
+    }
+
+    btnWbOff.addEventListener('click', () => setWbLayout('off'));
+    btnWbBeside.addEventListener('click', () => setWbLayout('beside'));
+    btnWbBelow.addEventListener('click', () => setWbLayout('below'));
+    btnWbFull.addEventListener('click', () => setWbLayout('full'));
+
+    // Minimize & Maximize/Restore symbol button handlers
+    btnWbMinimize.addEventListener('click', () => setWbLayout('off'));
+    btnWbMaximize.addEventListener('click', () => {
+      if (currentWbMode === 'full') {
+        setWbLayout(lastNonFullWbMode);
+      } else {
+        setWbLayout('full');
+      }
+    });
+    btnWbRestoreFromMin.addEventListener('click', () => setWbLayout(lastNonFullWbMode));
+    btnWbMaxFromMin.addEventListener('click', () => setWbLayout('full'));
+
+    // Whiteboard & Collaboration State
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialRoom = (urlParams.get('room') || '').toUpperCase();
+    const initialRole = urlParams.get('role') === 'student' ? 'student' : 'teacher';
+
+    const wbState = {
+      userId: 'local-' + Math.random().toString(36).slice(2, 9),
+      displayName: initialRole === 'teacher' ? 'Teacher' : 'Student',
+      role: initialRole, // 'teacher' or 'student'
+      roomCode: initialRoom || null,
+      allowAllStudents: false,
+      participants: {}, // { uid: { name, role, canWrite, lastSeen } }
+      items: [], // Array of strokes, text, math items
+      redoStack: [],
+      tool: 'pen', // 'pen' | 'eraser' | 'text' | 'math'
+      color: '#1e293b',
+      thickness: 3,
+      isDrawing: false,
+      currentStroke: null,
+      pendingMathPos: { x: 80, y: 80 },
+    };
+
+    // Firebase Setup (Safe fallback to local-only mode if config not provided)
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'dual-doc-whiteboard';
+    let db = null;
+    let auth = null;
+    let firebaseReady = false;
+    let unsubRoom = null;
+    let unsubParticipants = null;
+    let unsubItems = null;
+
+    async function initFirebase() {
+      if (typeof __firebase_config === 'undefined') {
+        console.warn('Firebase config not detected; running in local whiteboard mode.');
+        return;
+      }
+      try {
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        wbState.userId = auth.currentUser?.uid || wbState.userId;
+        firebaseReady = true;
+
+        if (wbState.roomCode) {
+          await joinRoomFirestore(wbState.roomCode, wbState.role, wbState.displayName);
+        }
+      } catch (err) {
+        console.error('Firebase init failed:', err);
+      }
+    }
+
+    // Permission Helper
+    function canCurrentUserWrite() {
+      if (wbState.role === 'teacher') return true;
+      if (wbState.allowAllStudents) return true;
+      const me = wbState.participants[wbState.userId];
+      return Boolean(me && me.canWrite);
+    }
+
+    // Update UI for Role & Permissions
+    const roleBadge = document.getElementById('roleBadge');
+    const wbStatusBadge = document.getElementById('wbStatusBadge');
+    const wbReadOnlyBanner = document.getElementById('wbReadOnlyBanner');
+    const btnToggleAllWrite = document.getElementById('btnToggleAllWrite');
+    const btnWbClearAll = document.getElementById('btnWbClearAll');
+    const btnSaveBoard = document.getElementById('btnSaveBoard');
+    const teacherHintBox = document.getElementById('teacherHintBox');
+    const roomCodeLabel = document.getElementById('roomCodeLabel');
+    const btnCopyInvite = document.getElementById('btnCopyInvite');
+    const canvas = document.getElementById('wbCanvas');
+    const ctx = canvas.getContext('2d');
+    const overlaysEl = document.getElementById('wbOverlays');
+
+    function updatePermissionUI() {
+      const isTeacher = wbState.role === 'teacher';
+      const canWrite = canCurrentUserWrite();
+
+      roleBadge.textContent = isTeacher ? 'Teacher' : 'Student';
+      roleBadge.className = isTeacher
+        ? 'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+        : 'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300';
+
+      btnToggleAllWrite.classList.toggle('hidden', !isTeacher);
+      btnWbClearAll.classList.toggle('hidden', !isTeacher);
+      btnSaveBoard.classList.toggle('hidden', !isTeacher);
+      teacherHintBox.classList.toggle('hidden', !isTeacher);
+
+      if (isTeacher) {
+        btnToggleAllWrite.textContent = wbState.allowAllStudents ? 'Disable Student Writing' : 'Enable All Student Writing';
+      }
+
+      if (canWrite) {
+        wbStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Can Write`;
+        wbStatusBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300';
+        wbReadOnlyBanner.classList.add('hidden');
+        canvas.classList.remove('read-only');
+      } else {
+        wbStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Read-Only`;
+        wbStatusBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300';
+        wbReadOnlyBanner.classList.remove('hidden');
+        canvas.classList.add('read-only');
+      }
+
+      roomCodeLabel.textContent = wbState.roomCode || 'LOCAL';
+      btnCopyInvite.classList.toggle('hidden', !wbState.roomCode);
+      renderParticipantsList();
+    }
+
+    function renderParticipantsList() {
+      const list = document.getElementById('participantsList');
+      const countEl = document.getElementById('participantCount');
+      const entries = Object.entries(wbState.participants);
+
+      if (entries.length === 0) {
+        countEl.textContent = '1';
+        list.innerHTML = `
+          <div class="flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 flex-none"></span>
+              <span class="truncate font-medium">${wbState.displayName} (You)</span>
+            </div>
+            <span class="text-[10px] font-bold uppercase text-indigo-600 dark:text-indigo-400">${wbState.role}</span>
+          </div>`;
+        return;
+      }
+
+      countEl.textContent = String(entries.length);
+      list.innerHTML = '';
+      entries.forEach(([uid, p]) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-1 p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700';
+
+        const left = document.createElement('div');
+        left.className = 'flex items-center gap-1.5 min-w-0';
+        left.innerHTML = `
+          <span class="w-2 h-2 rounded-full bg-emerald-500 flex-none"></span>
+          <span class="truncate font-medium">${p.name || 'User'}${uid === wbState.userId ? ' (You)' : ''}</span>
+        `;
+        row.appendChild(left);
+
+        if (p.role === 'teacher') {
+          const badge = document.createElement('span');
+          badge.className = 'text-[10px] font-bold uppercase text-indigo-600 dark:text-indigo-400 flex-none';
+          badge.textContent = 'Teacher';
+          row.appendChild(badge);
+        } else if (wbState.role === 'teacher' && firebaseReady && wbState.roomCode) {
+          const btn = document.createElement('button');
+          const allowed = wbState.allowAllStudents || Boolean(p.canWrite);
+          btn.textContent = allowed ? 'Allow' : 'Blocked';
+          btn.className = `px-2 py-0.5 rounded text-[10px] font-bold flex-none transition-colors ${
+            allowed ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
+          }`;
+          btn.addEventListener('click', async () => {
+            const pRef = doc(db, 'artifacts', appId, 'public', 'data', `wb_${wbState.roomCode}_participants`, uid);
+            await updateDoc(pRef, { canWrite: !p.canWrite });
+          });
+          row.appendChild(btn);
+        } else {
+          const badge = document.createElement('span');
+          const allowed = wbState.allowAllStudents || Boolean(p.canWrite);
+          badge.className = `text-[10px] font-semibold flex-none ${allowed ? 'text-emerald-600' : 'text-slate-400'}`;
+          badge.textContent = allowed ? 'Writer' : 'View';
+          row.appendChild(badge);
+        }
+
+        list.appendChild(row);
+      });
+    }
+
+    // Canvas Sizing & Rendering
+    function resizeCanvas() {
+      const wrap = document.getElementById('wbCanvasWrap');
+      const rect = wrap.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderBoard();
+    }
+    window.addEventListener('resize', resizeCanvas);
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => resizeCanvas()).observe(document.getElementById('wbCanvasWrap'));
+    }
+
+    function renderBoard() {
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      overlaysEl.innerHTML = '';
+
+      wbState.items.forEach(item => {
+        if (item.type === 'stroke' && item.points && item.points.length > 0) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.strokeStyle = item.color || '#1e293b';
+          ctx.lineWidth = item.thickness || 3;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.moveTo(item.points[0].x, item.points[0].y);
+          for (let i = 1; i < item.points.length; i++) {
+            ctx.lineTo(item.points[i].x, item.points[i].y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        } else if (item.type === 'text') {
+          const el = document.createElement('div');
+          el.className = 'wb-overlay-item px-1.5 py-0.5 rounded font-medium whitespace-pre-wrap';
+          el.style.left = `${item.x}px`;
+          el.style.top = `${item.y}px`;
+          el.style.color = item.color || '#1e293b';
+          el.style.fontSize = `${Math.max(14, (item.thickness || 3) * 4)}px`;
+          el.textContent = item.content || '';
+          overlaysEl.appendChild(el);
+        } else if (item.type === 'math') {
+          const el = document.createElement('div');
+          el.className = 'wb-overlay-item px-2 py-1 rounded-lg bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 shadow-sm';
+          el.style.left = `${item.x}px`;
+          el.style.top = `${item.y}px`;
+          el.style.color = item.color || '#1e293b';
+          if (window.katex) {
+            try {
+              katex.render(item.content || '', el, { throwOnError: false });
+            } catch (_) {
+              el.textContent = item.content || '';
+            }
+          } else {
+            el.textContent = item.content || '';
+          }
+          overlaysEl.appendChild(el);
+        }
+      });
+    }
+
+    // Add / Delete Item Helpers (syncs with Firestore when in a room)
+    async function commitItem(item) {
+      item.authorId = wbState.userId;
+      item.createdAt = Date.now();
+      wbState.redoStack = [];
+
+      if (firebaseReady && wbState.roomCode) {
+        try {
+          const colRef = collection(db, 'artifacts', appId, 'public', 'data', `wb_${wbState.roomCode}_items`);
+          const payload = { ...item };
+          if (payload.points) payload.points = JSON.stringify(payload.points);
+          const docRef = await addDoc(colRef, payload);
+          item.id = docRef.id;
+        } catch (err) {
+          console.error('Failed to save item:', err);
+        }
+      } else {
+        item.id = 'loc-' + Math.random().toString(36).slice(2, 9);
+        wbState.items.push(item);
+        renderBoard();
+      }
+    }
+
+    async function deleteItemById(id) {
+      if (firebaseReady && wbState.roomCode) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `wb_${wbState.roomCode}_items`, id));
+        } catch (err) {
+          console.error('Delete failed:', err);
+        }
+      } else {
+        wbState.items = wbState.items.filter(i => i.id !== id);
+        renderBoard();
+      }
+    }
+
+    // Pointer Events for Freehand Drawing, Eraser & Text Placement
+    function getPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!canCurrentUserWrite()) {
+        showToast('Read-Only Mode: Ask the teacher for writing permission.');
+        return;
+      }
+      const pos = getPointerPos(e);
+
+      if (wbState.tool === 'text') {
+        const text = window.prompt('Enter text to place on whiteboard:');
+        if (text && text.trim()) {
+          commitItem({ type: 'text', x: pos.x, y: pos.y, content: text.trim(), color: wbState.color, thickness: wbState.thickness });
+        }
+        return;
+      }
+
+      if (wbState.tool === 'math') {
+        wbState.pendingMathPos = pos;
+        openMathModal();
+        return;
+      }
+
+      if (wbState.tool === 'eraser') {
+        // Erase closest stroke/item (teacher erases any, student erases own)
+        const target = [...wbState.items].reverse().find(item => {
+          if (wbState.role !== 'teacher' && item.authorId !== wbState.userId) return false;
+          if (item.type === 'stroke' && item.points) {
+            return item.points.some(pt => Math.hypot(pt.x - pos.x, pt.y - pos.y) < 18);
+          }
+          return Math.hypot((item.x || 0) - pos.x, (item.y || 0) - pos.y) < 30;
+        });
+        if (target && target.id) {
+          deleteItemById(target.id);
+        }
+        return;
+      }
+
+      // Freehand Pen
+      wbState.isDrawing = true;
+      wbState.currentStroke = {
+        type: 'stroke',
+        color: wbState.color,
+        thickness: wbState.thickness,
+        points: [pos],
+      };
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!wbState.isDrawing || !wbState.currentStroke) return;
+      const pos = getPointerPos(e);
+      const pts = wbState.currentStroke.points;
+      const last = pts[pts.length - 1];
+      pts.push(pos);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.strokeStyle = wbState.currentStroke.color;
+      ctx.lineWidth = wbState.currentStroke.thickness;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.moveTo(last.x, last.y);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    const endStroke = () => {
+      if (!wbState.isDrawing || !wbState.currentStroke) return;
+      wbState.isDrawing = false;
+      const stroke = wbState.currentStroke;
+      wbState.currentStroke = null;
+      if (stroke.points.length > 0) commitItem(stroke);
+    };
+    canvas.addEventListener('pointerup', endStroke);
+    canvas.addEventListener('pointercancel', endStroke);
+
+    // Toolbar Controls
+    document.querySelectorAll('.wb-tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        wbState.tool = btn.dataset.wbTool;
+        document.querySelectorAll('.wb-tool-btn').forEach(b => {
+          b.className = 'wb-tool-btn px-2 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400';
+        });
+        btn.className = 'wb-tool-btn px-2 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm';
+
+        canvas.classList.remove('tool-text', 'tool-eraser');
+        if (wbState.tool === 'text') canvas.classList.add('tool-text');
+        if (wbState.tool === 'eraser') canvas.classList.add('tool-eraser');
+      });
+    });
+
+    document.querySelectorAll('.wb-color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        wbState.color = btn.dataset.wbColor;
+        document.getElementById('wbColorPicker').value = wbState.color;
+        document.querySelectorAll('.wb-color-btn').forEach(b => b.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-1'));
+        btn.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-1');
+      });
+    });
+
+    document.getElementById('wbColorPicker').addEventListener('input', (e) => {
+      wbState.color = e.target.value;
+    });
+
+    document.getElementById('wbThickness').addEventListener('input', (e) => {
+      wbState.thickness = parseInt(e.target.value, 10);
+      document.getElementById('wbThicknessLabel').textContent = `${wbState.thickness}px`;
+    });
+
+    // Undo / Redo / Clear All
+    document.getElementById('btnWbUndo').addEventListener('click', async () => {
+      if (!canCurrentUserWrite()) return;
+      const myItems = wbState.role === 'teacher'
+        ? wbState.items
+        : wbState.items.filter(i => i.authorId === wbState.userId);
+      const last = myItems[myItems.length - 1];
+      if (!last) return;
+      wbState.redoStack.push(last);
+      await deleteItemById(last.id);
+    });
+
+    document.getElementById('btnWbRedo').addEventListener('click', async () => {
+      if (!canCurrentUserWrite() || wbState.redoStack.length === 0) return;
+      const item = wbState.redoStack.pop();
+      delete item.id;
+      await commitItem(item);
+    });
+
+    btnWbClearAll.addEventListener('click', async () => {
+      if (wbState.role !== 'teacher') return;
+      if (firebaseReady && wbState.roomCode) {
+        const snapshotItems = [...wbState.items];
+        for (const item of snapshotItems) {
+          if (item.id) await deleteItemById(item.id);
+        }
+      } else {
+        wbState.items = [];
+        renderBoard();
+      }
+      showToast('Whiteboard cleared for all participants.');
+    });
+
+    btnSaveBoard.addEventListener('click', async () => {
+      if (wbState.role !== 'teacher') return;
+      if (firebaseReady && wbState.roomCode) {
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'wb_rooms', wbState.roomCode);
+        await updateDoc(roomRef, { updatedAt: Date.now() });
+      }
+      showToast('Board saved successfully!');
+    });
+
+    btnToggleAllWrite.addEventListener('click', async () => {
+      if (wbState.role !== 'teacher') return;
+      wbState.allowAllStudents = !wbState.allowAllStudents;
+      if (firebaseReady && wbState.roomCode) {
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'wb_rooms', wbState.roomCode);
+        await updateDoc(roomRef, { allowAllStudents: wbState.allowAllStudents });
+      }
+      updatePermissionUI();
+      showToast(wbState.allowAllStudents ? 'All students can now write.' : 'Students are now in Read-Only mode.');
+    });
+
+    // Export PNG
+    document.getElementById('btnExportPng').addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = `whiteboard-${wbState.roomCode || 'local'}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    // Participants Drawer Toggle
+    const participantsDrawer = document.getElementById('participantsDrawer');
+    document.getElementById('btnToggleParticipants').addEventListener('click', () => {
+      participantsDrawer.classList.toggle('hidden');
+      requestAnimationFrame(() => resizeCanvas());
+    });
+    document.getElementById('btnCloseParticipants').addEventListener('click', () => {
+      participantsDrawer.classList.add('hidden');
+      requestAnimationFrame(() => resizeCanvas());
+    });
+
+    // Math Modal
+    const mathModal = document.getElementById('mathModal');
+    const inputMathLatex = document.getElementById('inputMathLatex');
+    const mathPreview = document.getElementById('mathPreview');
+
+    function updateMathPreview() {
+      if (window.katex) {
+        try {
+          katex.render(inputMathLatex.value, mathPreview, { throwOnError: false, displayMode: true });
+        } catch (_) {
+          mathPreview.textContent = inputMathLatex.value;
+        }
+      } else {
+        mathPreview.textContent = inputMathLatex.value;
+      }
+    }
+    function openMathModal() {
+      mathModal.classList.remove('hidden');
+      updateMathPreview();
+      inputMathLatex.focus();
+    }
+    inputMathLatex.addEventListener('input', updateMathPreview);
+    document.getElementById('btnCloseMathModal').addEventListener('click', () => mathModal.classList.add('hidden'));
+    document.getElementById('btnCancelMath').addEventListener('click', () => mathModal.classList.add('hidden'));
+    document.getElementById('btnInsertMath').addEventListener('click', () => {
+      const latex = inputMathLatex.value.trim();
+      if (latex) {
+        commitItem({
+          type: 'math',
+          x: wbState.pendingMathPos.x,
+          y: wbState.pendingMathPos.y,
+          content: latex,
+          color: wbState.color,
+        });
+      }
+      mathModal.classList.add('hidden');
+    });
+
+    // Room Modal & Firestore Real-Time Sync
+    const roomModal = document.getElementById('roomModal');
+    const inputDisplayName = document.getElementById('inputDisplayName');
+    const inputJoinCode = document.getElementById('inputJoinCode');
+    const activeInviteBox = document.getElementById('activeInviteBox');
+    const inputInviteLink = document.getElementById('inputInviteLink');
+
+    document.getElementById('btnRoomModal').addEventListener('click', () => {
+      inputDisplayName.value = wbState.displayName;
+      if (wbState.roomCode) {
+        const url = `${window.location.origin}${window.location.pathname}?room=${wbState.roomCode}&role=student`;
+        inputInviteLink.value = url;
+        activeInviteBox.classList.remove('hidden');
+      }
+      roomModal.classList.remove('hidden');
+    });
+    document.getElementById('btnCloseRoomModal').addEventListener('click', () => roomModal.classList.add('hidden'));
+    btnCopyInvite.addEventListener('click', () => {
+      const url = `${window.location.origin}${window.location.pathname}?room=${wbState.roomCode}&role=student`;
+      copyText(url);
+    });
+    document.getElementById('btnModalCopyInvite').addEventListener('click', () => copyText(inputInviteLink.value));
+
+    async function joinRoomFirestore(code, role, name) {
+      if (unsubRoom) unsubRoom();
+      if (unsubParticipants) unsubParticipants();
+      if (unsubItems) unsubItems();
+
+      wbState.roomCode = code;
+      wbState.role = role;
+      wbState.displayName = name || (role === 'teacher' ? 'Teacher' : 'Student');
+
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'wb_rooms', code);
+      const snap = await getDoc(roomRef);
+      if (!snap.exists() && role === 'teacher') {
+        await setDoc(roomRef, {
+          ownerId: wbState.userId,
+          allowAllStudents: false,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        });
+      }
+
+      const pRef = doc(db, 'artifacts', appId, 'public', 'data', `wb_${code}_participants`, wbState.userId);
+      await setDoc(pRef, {
+        name: wbState.displayName,
+        role: wbState.role,
+        canWrite: wbState.role === 'teacher',
+        lastSeen: Date.now(),
+      }, { merge: true });
+
+      unsubRoom = onSnapshot(roomRef, (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          wbState.allowAllStudents = Boolean(data.allowAllStudents);
+          updatePermissionUI();
+        }
+      }, (err) => console.error(err));
+
+      const pCol = collection(db, 'artifacts', appId, 'public', 'data', `wb_${code}_participants`);
+      unsubParticipants = onSnapshot(pCol, (querySnap) => {
+        const map = {};
+        querySnap.forEach(d => { map[d.id] = d.data(); });
+        wbState.participants = map;
+        updatePermissionUI();
+      }, (err) => console.error(err));
+
+      const itemsCol = collection(db, 'artifacts', appId, 'public', 'data', `wb_${code}_items`);
+      unsubItems = onSnapshot(itemsCol, (querySnap) => {
+        const list = [];
+        querySnap.forEach(d => {
+          const data = d.data();
+          if (typeof data.points === 'string') {
+            try { data.points = JSON.parse(data.points); } catch (_) { data.points = []; }
+          }
+          list.push({ id: d.id, ...data });
+        });
+        list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        wbState.items = list;
+        renderBoard();
+      }, (err) => console.error(err));
+
+      const url = `${window.location.origin}${window.location.pathname}?room=${code}&role=student`;
+      inputInviteLink.value = url;
+      activeInviteBox.classList.remove('hidden');
+      updatePermissionUI();
+    }
+
+    document.getElementById('btnCreateRoom').addEventListener('click', async () => {
+      const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+      const name = inputDisplayName.value.trim() || 'Teacher';
+      if (firebaseReady) {
+        await joinRoomFirestore(code, 'teacher', name);
+      } else {
+        wbState.roomCode = code;
+        wbState.role = 'teacher';
+        wbState.displayName = name;
+        const url = `${window.location.origin}${window.location.pathname}?room=${code}&role=student`;
+        inputInviteLink.value = url;
+        activeInviteBox.classList.remove('hidden');
+        updatePermissionUI();
+      }
+      copyText(`${window.location.origin}${window.location.pathname}?room=${code}&role=student`);
+      showToast(`Room ${code} created! Invite link copied.`);
+    });
+
+    document.getElementById('btnJoinRoom').addEventListener('click', async () => {
+      const code = inputJoinCode.value.trim().toUpperCase();
+      if (!code) {
+        showToast('Please enter a room code.');
+        return;
+      }
+      const name = inputDisplayName.value.trim() || 'Student';
+      if (firebaseReady) {
+        await joinRoomFirestore(code, 'student', name);
+        roomModal.classList.add('hidden');
+        showToast(`Joined room ${code} as Student (Read-Only).`);
+      } else {
+        showToast('Cloud sync is not configured in this preview environment.');
+      }
+    });
+
+    // Boot
+    updatePermissionUI();
+    setTimeout(resizeCanvas, 60);
+    initFirebase();
+  </script>
+</body>
+</html>
