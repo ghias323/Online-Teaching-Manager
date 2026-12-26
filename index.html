@@ -46,6 +46,8 @@
   <!-- KaTeX for crisp mathematical equation rendering -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <!-- Supabase JS v2 SDK (for standalone GitHub Pages real-time collaboration) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <style>
     /* Custom Scrollbars */
@@ -278,6 +280,10 @@
           <span class="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300">
             Whiteboard
           </span>
+          <span id="wbConnBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300" title="Supabase connection status">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+            Setup Needed
+          </span>
           <span id="wbStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
             Can Write
@@ -470,10 +476,91 @@
     </div>
   </div>
 
+  <!-- ROOM / SUPABASE SETUP MODAL -->
+  <div id="roomModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <h2 class="text-sm font-bold">Room &amp; Supabase Setup</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Works standalone on GitHub Pages with real-time Broadcast + Presence</p>
+        </div>
+        <button id="btnCloseRoomModal" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <!-- Display Name -->
+      <div class="space-y-1">
+        <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Your Display Name</label>
+        <input id="inputDisplayName" type="text" placeholder="e.g., Prof. Ali or Student A" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+
+      <!-- Create / Join Room -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="p-3 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/50 dark:bg-indigo-950/20 space-y-2">
+          <p class="text-xs font-bold text-indigo-700 dark:text-indigo-300">Teacher (Host)</p>
+          <button id="btnCreateRoom" class="w-full px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors">
+            Create Shared Room
+          </button>
+        </div>
+        <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-2">
+          <p class="text-xs font-bold text-slate-700 dark:text-slate-300">Student (Join)</p>
+          <div class="flex gap-1.5">
+            <input id="inputJoinCode" type="text" placeholder="ROOM CODE" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button id="btnJoinRoom" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors">
+              Join
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Invite Link -->
+      <div id="activeInviteBox" class="hidden p-3 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/20 space-y-1.5">
+        <label class="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">Student Invite Link (Read-Only by default)</label>
+        <div class="flex gap-1.5">
+          <input id="inputInviteLink" type="text" readonly class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-[11px] font-mono" />
+          <button id="btnModalCopyInvite" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap">Copy</button>
+        </div>
+      </div>
+
+      <!-- Supabase Credentials Section -->
+      <div class="border-t border-slate-200 dark:border-slate-800 pt-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-700 dark:text-slate-200">Supabase Project Connection</span>
+          <button id="btnCopySqlSetup" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors">
+            Copy SQL Setup
+          </button>
+        </div>
+        <div class="space-y-2">
+          <input id="inputSupabaseUrl" type="url" placeholder="Supabase URL (e.g. https://xxxx.supabase.co)" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="inputSupabaseKey" type="text" placeholder="Supabase Public Anon Key" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <div class="flex justify-end gap-2">
+            <button id="btnClearSupabaseConfig" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Clear</button>
+            <button id="btnSaveSupabaseConfig" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 text-white">Save &amp; Connect</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg transition-all"></div>
 
   <script>
+    // =========================================================================
+    // SUPABASE CONFIGURATION (paste your project credentials here for GitHub Pages)
+    // =========================================================================
+    const DEFAULT_SUPABASE_URL = ''; // e.g. 'https://xxxx.supabase.co'
+    const DEFAULT_SUPABASE_ANON_KEY = ''; // your public anon key
+
+    const SUPABASE_SETUP_SQL = `create table if not exists whiteboard_rooms (
+  room_id text primary key,
+  strokes jsonb default '[]'::jsonb,
+  texts jsonb default '[]'::jsonb,
+  permissions jsonb default '{"allowAllStudents": false, "allowedStudents": {}}'::jsonb,
+  updated_at timestamptz default now()
+);
+alter table whiteboard_rooms enable row level security;
+create policy "Allow public read/write on whiteboard_rooms" on whiteboard_rooms for all using (true) with check (true);`;
+
     // Configure PDF.js Worker
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -1251,7 +1338,7 @@
     document.getElementById('btnPanelBMaxFromMin').addEventListener('click', () => window.setDocPanelMode('panelB', 'maximized'));
 
     // Copy to Clipboard (iFrame safe)
-    function copyText(text) {
+    function copyText(text, msg = 'Invite link copied to clipboard!') {
       const ta = document.createElement('textarea');
       ta.value = text;
       ta.style.position = 'fixed';
@@ -1260,11 +1347,22 @@
       ta.select();
       try {
         document.execCommand('copy');
-        showToast('Invite link copied to clipboard!');
+        showToast(msg);
       } catch (_) {
         showToast('Copy failed — please copy manually.');
       }
       document.body.removeChild(ta);
+    }
+
+    // Simple Toast Helper
+    let toastTimer = null;
+    function showToast(message) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = message;
+      el.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
     }
 
     // Whiteboard Layout Switcher
@@ -1355,13 +1453,16 @@
     const initialRole = urlParams.get('role') === 'student' ? 'student' : 'teacher';
 
     const wbState = {
-      userId: 'local-' + Math.random().toString(36).slice(2, 9),
+      userId: 'user-' + Math.random().toString(36).slice(2, 10),
       displayName: initialRole === 'teacher' ? 'Teacher' : 'Student',
       role: initialRole, // 'teacher' or 'student'
       roomCode: initialRoom || null,
       allowAllStudents: false,
+      allowedStudents: {}, // { [userId]: boolean }
       participants: {}, // { uid: { name, role, canWrite, lastSeen } }
-      items: [], // Array of strokes, text, math items
+      strokes: [], // Array of { id, type: 'stroke', color, thickness, points, authorId, authorName }
+      texts: [],   // Array of { id, x, y, text, isMath, color, fontSize, authorId, authorName }
+      actionHistory: [], // Order of added IDs for accurate undo
       redoStack: [],
       tool: 'pen', // 'pen' | 'eraser' | 'text' | 'math'
       color: '#1e293b',
@@ -1371,39 +1472,55 @@
       pendingMathPos: { x: 80, y: 80 },
     };
 
-    // Firebase Setup (Safe fallback to local-only mode if config not provided)
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'dual-doc-whiteboard';
-    let db = null;
-    let auth = null;
-    let firebaseReady = false;
-    let unsubRoom = null;
-    let unsubParticipants = null;
-    let unsubItems = null;
+    // Supabase Client & Channel State
+    let supabaseClient = null;
+    let wbChannel = null;
+    let supabaseReady = false;
+    let saveDebounceTimer = null;
 
-    async function initFirebase() {
-      if (typeof __firebase_config === 'undefined') {
-        console.warn('Firebase config not detected; running in local whiteboard mode.');
+    function getStoredSupabaseConfig() {
+      const url = (localStorage.getItem('dualview_supabase_url') || DEFAULT_SUPABASE_URL || '').trim();
+      const key = (localStorage.getItem('dualview_supabase_key') || DEFAULT_SUPABASE_ANON_KEY || '').trim();
+      return { url, key };
+    }
+
+    function setConnBadge(status) {
+      const badge = document.getElementById('wbConnBadge');
+      if (!badge) return;
+      if (status === 'connected') {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300';
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Connected to Supabase`;
+      } else if (status === 'offline') {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300';
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Offline`;
+      } else {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300';
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Setup Needed`;
+      }
+    }
+
+    async function initSupabase() {
+      const { url, key } = getStoredSupabaseConfig();
+      if (!url || !key || !window.supabase) {
+        supabaseReady = false;
+        supabaseClient = null;
+        setConnBadge('setup');
         return;
       }
       try {
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-        wbState.userId = auth.currentUser?.uid || wbState.userId;
-        firebaseReady = true;
+        supabaseClient = window.supabase.createClient(url, key, {
+          realtime: { params: { eventsPerSecond: 20 } }
+        });
+        supabaseReady = true;
+        setConnBadge('connected');
 
         if (wbState.roomCode) {
-          await joinRoomFirestore(wbState.roomCode, wbState.role, wbState.displayName);
+          await joinRoomSupabase(wbState.roomCode, wbState.role, wbState.displayName);
         }
       } catch (err) {
-        console.error('Firebase init failed:', err);
+        console.error('Supabase init error:', err);
+        supabaseReady = false;
+        setConnBadge('offline');
       }
     }
 
@@ -1411,6 +1528,7 @@
     function canCurrentUserWrite() {
       if (wbState.role === 'teacher') return true;
       if (wbState.allowAllStudents) return true;
+      if (wbState.allowedStudents[wbState.userId]) return true;
       const me = wbState.participants[wbState.userId];
       return Boolean(me && me.canWrite);
     }
@@ -1501,21 +1619,28 @@
           badge.className = 'text-[10px] font-bold uppercase text-indigo-600 dark:text-indigo-400 flex-none';
           badge.textContent = 'Teacher';
           row.appendChild(badge);
-        } else if (wbState.role === 'teacher' && firebaseReady && wbState.roomCode) {
+        } else if (wbState.role === 'teacher') {
           const btn = document.createElement('button');
-          const allowed = wbState.allowAllStudents || Boolean(p.canWrite);
+          const allowed = wbState.allowAllStudents || Boolean(wbState.allowedStudents[uid] ?? p.canWrite);
           btn.textContent = allowed ? 'Allow' : 'Blocked';
           btn.className = `px-2 py-0.5 rounded text-[10px] font-bold flex-none transition-colors ${
             allowed ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
           }`;
-          btn.addEventListener('click', async () => {
-            const pRef = doc(db, 'artifacts', appId, 'public', 'data', `wb_${wbState.roomCode}_participants`, uid);
-            await updateDoc(pRef, { canWrite: !p.canWrite });
+          btn.addEventListener('click', () => {
+            const nextVal = !(wbState.allowedStudents[uid] ?? p.canWrite);
+            wbState.allowedStudents[uid] = nextVal;
+            if (wbState.participants[uid]) wbState.participants[uid].canWrite = nextVal;
+            broadcastEvent('wb_perms', {
+              allowAllStudents: wbState.allowAllStudents,
+              allowedStudents: wbState.allowedStudents,
+            });
+            scheduleSaveRoom();
+            updatePermissionUI();
           });
           row.appendChild(btn);
         } else {
           const badge = document.createElement('span');
-          const allowed = wbState.allowAllStudents || Boolean(p.canWrite);
+          const allowed = wbState.allowAllStudents || Boolean(wbState.allowedStudents[uid] ?? p.canWrite);
           badge.className = `text-[10px] font-semibold flex-none ${allowed ? 'text-emerald-600' : 'text-slate-400'}`;
           badge.textContent = allowed ? 'Writer' : 'View';
           row.appendChild(badge);
@@ -1546,8 +1671,9 @@
       ctx.clearRect(0, 0, rect.width, rect.height);
       overlaysEl.innerHTML = '';
 
-      wbState.items.forEach(item => {
-        if (item.type === 'stroke' && item.points && item.points.length > 0) {
+      // 1. Render all freehand strokes
+      wbState.strokes.forEach(item => {
+        if (item.points && item.points.length > 0) {
           ctx.save();
           ctx.beginPath();
           ctx.strokeStyle = item.color || '#1e293b';
@@ -1560,69 +1686,121 @@
           }
           ctx.stroke();
           ctx.restore();
-        } else if (item.type === 'text') {
-          const el = document.createElement('div');
-          el.className = 'wb-overlay-item px-1.5 py-0.5 rounded font-medium whitespace-pre-wrap';
-          el.style.left = `${item.x}px`;
-          el.style.top = `${item.y}px`;
-          el.style.color = item.color || '#1e293b';
-          el.style.fontSize = `${Math.max(14, (item.thickness || 3) * 4)}px`;
-          el.textContent = item.content || '';
-          overlaysEl.appendChild(el);
-        } else if (item.type === 'math') {
-          const el = document.createElement('div');
-          el.className = 'wb-overlay-item px-2 py-1 rounded-lg bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 shadow-sm';
-          el.style.left = `${item.x}px`;
-          el.style.top = `${item.y}px`;
-          el.style.color = item.color || '#1e293b';
+        }
+      });
+
+      // 2. Render all text & KaTeX math elements (never dropped on resize/redraw)
+      wbState.texts.forEach(item => {
+        const el = document.createElement('div');
+        el.style.left = `${item.x}px`;
+        el.style.top = `${item.y}px`;
+        el.style.color = item.color || '#1e293b';
+        el.title = item.authorName ? `By ${item.authorName}` : '';
+
+        if (item.isMath) {
+          el.className = 'wb-overlay-item px-2 py-1 rounded-lg bg-white/95 dark:bg-slate-800/95 border border-slate-200 dark:border-slate-700 shadow-sm';
           if (window.katex) {
             try {
-              katex.render(item.content || '', el, { throwOnError: false });
+              katex.render(item.text || '', el, { throwOnError: false });
             } catch (_) {
-              el.textContent = item.content || '';
+              el.textContent = item.text || '';
             }
           } else {
-            el.textContent = item.content || '';
+            el.textContent = item.text || '';
           }
-          overlaysEl.appendChild(el);
+        } else {
+          el.className = 'wb-overlay-item px-1.5 py-0.5 rounded font-semibold whitespace-pre-wrap leading-snug';
+          el.style.fontSize = `${item.fontSize || 16}px`;
+          el.textContent = item.text || '';
         }
+        overlaysEl.appendChild(el);
       });
     }
 
-    // Add / Delete Item Helpers (syncs with Firestore when in a room)
-    async function commitItem(item) {
-      item.authorId = wbState.userId;
-      item.createdAt = Date.now();
-      wbState.redoStack = [];
+    // Supabase Broadcast & Persistence Helpers
+    function broadcastEvent(event, payload) {
+      if (!wbChannel || !supabaseReady) return;
+      wbChannel.send({ type: 'broadcast', event, payload }).catch(err => console.error('Broadcast error:', err));
+    }
 
-      if (firebaseReady && wbState.roomCode) {
-        try {
-          const colRef = collection(db, 'artifacts', appId, 'public', 'data', `wb_${wbState.roomCode}_items`);
-          const payload = { ...item };
-          if (payload.points) payload.points = JSON.stringify(payload.points);
-          const docRef = await addDoc(colRef, payload);
-          item.id = docRef.id;
-        } catch (err) {
-          console.error('Failed to save item:', err);
-        }
-      } else {
-        item.id = 'loc-' + Math.random().toString(36).slice(2, 9);
-        wbState.items.push(item);
-        renderBoard();
+    function scheduleSaveRoom() {
+      if (!supabaseReady || !supabaseClient || !wbState.roomCode) return;
+      if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = setTimeout(() => persistRoomToSupabase(), 600);
+    }
+
+    async function persistRoomToSupabase(showFeedback = false) {
+      if (!supabaseReady || !supabaseClient || !wbState.roomCode) return;
+      try {
+        const { error } = await supabaseClient
+          .from('whiteboard_rooms')
+          .upsert({
+            room_id: wbState.roomCode,
+            strokes: wbState.strokes,
+            texts: wbState.texts,
+            permissions: {
+              allowAllStudents: wbState.allowAllStudents,
+              allowedStudents: wbState.allowedStudents,
+            },
+            updated_at: new Date().toISOString(),
+          }, { onConflict: 'room_id' });
+        if (error) throw error;
+        if (showFeedback) showToast('Board saved to Supabase!');
+      } catch (err) {
+        console.error('Save to Supabase failed:', err);
+        if (showFeedback) showToast('Save failed — check SQL table & RLS policy.');
       }
     }
 
-    async function deleteItemById(id) {
-      if (firebaseReady && wbState.roomCode) {
-        try {
-          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `wb_${wbState.roomCode}_items`, id));
-        } catch (err) {
-          console.error('Delete failed:', err);
-        }
+    // Commit Stroke / Text / Math locally + Broadcast + Persist
+    function commitStroke(stroke) {
+      const item = {
+        id: 'st-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+        type: 'stroke',
+        color: stroke.color,
+        thickness: stroke.thickness,
+        points: stroke.points,
+        authorId: wbState.userId,
+        authorName: wbState.displayName,
+      };
+      wbState.strokes.push(item);
+      wbState.actionHistory.push({ kind: 'stroke', id: item.id, authorId: item.authorId });
+      wbState.redoStack = [];
+      renderBoard();
+      broadcastEvent('wb_stroke', item);
+      scheduleSaveRoom();
+    }
+
+    function commitText({ x, y, text, isMath, color, fontSize }) {
+      const item = {
+        id: 'tx-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+        x,
+        y,
+        text,
+        isMath: Boolean(isMath),
+        color: color || wbState.color,
+        fontSize: fontSize || Math.max(15, (wbState.thickness || 3) * 4),
+        authorId: wbState.userId,
+        authorName: wbState.displayName,
+      };
+      wbState.texts.push(item);
+      wbState.actionHistory.push({ kind: 'text', id: item.id, authorId: item.authorId });
+      wbState.redoStack = [];
+      renderBoard();
+      broadcastEvent('wb_text', item);
+      scheduleSaveRoom();
+    }
+
+    function removeItemById(kind, id) {
+      if (kind === 'stroke') {
+        wbState.strokes = wbState.strokes.filter(s => s.id !== id);
       } else {
-        wbState.items = wbState.items.filter(i => i.id !== id);
-        renderBoard();
+        wbState.texts = wbState.texts.filter(t => t.id !== id);
       }
+      wbState.actionHistory = wbState.actionHistory.filter(a => a.id !== id);
+      renderBoard();
+      broadcastEvent('wb_undo', { kind, id });
+      scheduleSaveRoom();
     }
 
     // Pointer Events for Freehand Drawing, Eraser & Text Placement
@@ -1641,7 +1819,14 @@
       if (wbState.tool === 'text') {
         const text = window.prompt('Enter text to place on whiteboard:');
         if (text && text.trim()) {
-          commitItem({ type: 'text', x: pos.x, y: pos.y, content: text.trim(), color: wbState.color, thickness: wbState.thickness });
+          commitText({
+            x: pos.x,
+            y: pos.y,
+            text: text.trim(),
+            isMath: false,
+            color: wbState.color,
+            fontSize: Math.max(15, (wbState.thickness || 3) * 4),
+          });
         }
         return;
       }
@@ -1653,16 +1838,21 @@
       }
 
       if (wbState.tool === 'eraser') {
-        // Erase closest stroke/item (teacher erases any, student erases own)
-        const target = [...wbState.items].reverse().find(item => {
+        // Erase closest text/math item first, then stroke
+        const targetText = [...wbState.texts].reverse().find(item => {
           if (wbState.role !== 'teacher' && item.authorId !== wbState.userId) return false;
-          if (item.type === 'stroke' && item.points) {
-            return item.points.some(pt => Math.hypot(pt.x - pos.x, pt.y - pos.y) < 18);
-          }
-          return Math.hypot((item.x || 0) - pos.x, (item.y || 0) - pos.y) < 30;
+          return Math.hypot((item.x || 0) - pos.x, (item.y || 0) - pos.y) < 36;
         });
-        if (target && target.id) {
-          deleteItemById(target.id);
+        if (targetText) {
+          removeItemById('text', targetText.id);
+          return;
+        }
+        const targetStroke = [...wbState.strokes].reverse().find(item => {
+          if (wbState.role !== 'teacher' && item.authorId !== wbState.userId) return false;
+          return item.points && item.points.some(pt => Math.hypot(pt.x - pos.x, pt.y - pos.y) < 18);
+        });
+        if (targetStroke) {
+          removeItemById('stroke', targetStroke.id);
         }
         return;
       }
@@ -1670,7 +1860,6 @@
       // Freehand Pen
       wbState.isDrawing = true;
       wbState.currentStroke = {
-        type: 'stroke',
         color: wbState.color,
         thickness: wbState.thickness,
         points: [pos],
@@ -1702,7 +1891,7 @@
       wbState.isDrawing = false;
       const stroke = wbState.currentStroke;
       wbState.currentStroke = null;
-      if (stroke.points.length > 0) commitItem(stroke);
+      if (stroke.points.length > 0) commitStroke(stroke);
     };
     canvas.addEventListener('pointerup', endStroke);
     canvas.addEventListener('pointercancel', endStroke);
@@ -1741,54 +1930,56 @@
     });
 
     // Undo / Redo / Clear All
-    document.getElementById('btnWbUndo').addEventListener('click', async () => {
+    document.getElementById('btnWbUndo').addEventListener('click', () => {
       if (!canCurrentUserWrite()) return;
-      const myItems = wbState.role === 'teacher'
-        ? wbState.items
-        : wbState.items.filter(i => i.authorId === wbState.userId);
-      const last = myItems[myItems.length - 1];
+      const candidates = wbState.role === 'teacher'
+        ? wbState.actionHistory
+        : wbState.actionHistory.filter(a => a.authorId === wbState.userId);
+      const last = candidates[candidates.length - 1];
       if (!last) return;
-      wbState.redoStack.push(last);
-      await deleteItemById(last.id);
+
+      const fullItem = last.kind === 'stroke'
+        ? wbState.strokes.find(s => s.id === last.id)
+        : wbState.texts.find(t => t.id === last.id);
+      if (fullItem) wbState.redoStack.push({ kind: last.kind, item: fullItem });
+      removeItemById(last.kind, last.id);
     });
 
-    document.getElementById('btnWbRedo').addEventListener('click', async () => {
+    document.getElementById('btnWbRedo').addEventListener('click', () => {
       if (!canCurrentUserWrite() || wbState.redoStack.length === 0) return;
-      const item = wbState.redoStack.pop();
-      delete item.id;
-      await commitItem(item);
+      const entry = wbState.redoStack.pop();
+      if (entry.kind === 'stroke') {
+        commitStroke(entry.item);
+      } else {
+        commitText(entry.item);
+      }
     });
 
-    btnWbClearAll.addEventListener('click', async () => {
+    btnWbClearAll.addEventListener('click', () => {
       if (wbState.role !== 'teacher') return;
-      if (firebaseReady && wbState.roomCode) {
-        const snapshotItems = [...wbState.items];
-        for (const item of snapshotItems) {
-          if (item.id) await deleteItemById(item.id);
-        }
-      } else {
-        wbState.items = [];
-        renderBoard();
-      }
+      wbState.strokes = [];
+      wbState.texts = [];
+      wbState.actionHistory = [];
+      wbState.redoStack = [];
+      renderBoard();
+      broadcastEvent('wb_clear', {});
+      scheduleSaveRoom();
       showToast('Whiteboard cleared for all participants.');
     });
 
-    btnSaveBoard.addEventListener('click', async () => {
+    btnSaveBoard.addEventListener('click', () => {
       if (wbState.role !== 'teacher') return;
-      if (firebaseReady && wbState.roomCode) {
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'wb_rooms', wbState.roomCode);
-        await updateDoc(roomRef, { updatedAt: Date.now() });
-      }
-      showToast('Board saved successfully!');
+      persistRoomToSupabase(true);
     });
 
-    btnToggleAllWrite.addEventListener('click', async () => {
+    btnToggleAllWrite.addEventListener('click', () => {
       if (wbState.role !== 'teacher') return;
       wbState.allowAllStudents = !wbState.allowAllStudents;
-      if (firebaseReady && wbState.roomCode) {
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'wb_rooms', wbState.roomCode);
-        await updateDoc(roomRef, { allowAllStudents: wbState.allowAllStudents });
-      }
+      broadcastEvent('wb_perms', {
+        allowAllStudents: wbState.allowAllStudents,
+        allowedStudents: wbState.allowedStudents,
+      });
+      scheduleSaveRoom();
       updatePermissionUI();
       showToast(wbState.allowAllStudents ? 'All students can now write.' : 'Students are now in Read-Only mode.');
     });
@@ -1839,26 +2030,31 @@
     document.getElementById('btnInsertMath').addEventListener('click', () => {
       const latex = inputMathLatex.value.trim();
       if (latex) {
-        commitItem({
-          type: 'math',
+        commitText({
           x: wbState.pendingMathPos.x,
           y: wbState.pendingMathPos.y,
-          content: latex,
+          text: latex,
+          isMath: true,
           color: wbState.color,
         });
       }
       mathModal.classList.add('hidden');
     });
 
-    // Room Modal & Firestore Real-Time Sync
+    // Room Modal & Supabase Real-Time Sync (Broadcast + Presence + Persistence)
     const roomModal = document.getElementById('roomModal');
     const inputDisplayName = document.getElementById('inputDisplayName');
     const inputJoinCode = document.getElementById('inputJoinCode');
     const activeInviteBox = document.getElementById('activeInviteBox');
     const inputInviteLink = document.getElementById('inputInviteLink');
+    const inputSupabaseUrl = document.getElementById('inputSupabaseUrl');
+    const inputSupabaseKey = document.getElementById('inputSupabaseKey');
 
     document.getElementById('btnRoomModal').addEventListener('click', () => {
+      const cfg = getStoredSupabaseConfig();
       inputDisplayName.value = wbState.displayName;
+      inputSupabaseUrl.value = cfg.url;
+      inputSupabaseKey.value = cfg.key;
       if (wbState.roomCode) {
         const url = `${window.location.origin}${window.location.pathname}?room=${wbState.roomCode}&role=student`;
         inputInviteLink.value = url;
@@ -1873,64 +2069,167 @@
     });
     document.getElementById('btnModalCopyInvite').addEventListener('click', () => copyText(inputInviteLink.value));
 
-    async function joinRoomFirestore(code, role, name) {
-      if (unsubRoom) unsubRoom();
-      if (unsubParticipants) unsubParticipants();
-      if (unsubItems) unsubItems();
+    document.getElementById('btnCopySqlSetup').addEventListener('click', () => {
+      copyText(SUPABASE_SETUP_SQL, 'SQL setup copied! Paste it into Supabase SQL Editor.');
+    });
+
+    document.getElementById('btnSaveSupabaseConfig').addEventListener('click', async () => {
+      const url = inputSupabaseUrl.value.trim();
+      const key = inputSupabaseKey.value.trim();
+      if (!url || !key) {
+        showToast('Please enter both Supabase URL and Anon Key.');
+        return;
+      }
+      localStorage.setItem('dualview_supabase_url', url);
+      localStorage.setItem('dualview_supabase_key', key);
+      await initSupabase();
+      showToast('Connected to Supabase!');
+    });
+
+    document.getElementById('btnClearSupabaseConfig').addEventListener('click', () => {
+      localStorage.removeItem('dualview_supabase_url');
+      localStorage.removeItem('dualview_supabase_key');
+      inputSupabaseUrl.value = '';
+      inputSupabaseKey.value = '';
+      if (wbChannel && supabaseClient) {
+        supabaseClient.removeChannel(wbChannel);
+        wbChannel = null;
+      }
+      supabaseReady = false;
+      supabaseClient = null;
+      setConnBadge('setup');
+      showToast('Supabase config cleared.');
+    });
+
+    async function joinRoomSupabase(code, role, name) {
+      if (wbChannel && supabaseClient) {
+        await supabaseClient.removeChannel(wbChannel);
+        wbChannel = null;
+      }
 
       wbState.roomCode = code;
       wbState.role = role;
       wbState.displayName = name || (role === 'teacher' ? 'Teacher' : 'Student');
 
-      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'wb_rooms', code);
-      const snap = await getDoc(roomRef);
-      if (!snap.exists() && role === 'teacher') {
-        await setDoc(roomRef, {
-          ownerId: wbState.userId,
-          allowAllStudents: false,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        });
+      // 1. Load latest persisted state from whiteboard_rooms
+      if (supabaseReady && supabaseClient) {
+        try {
+          const { data, error } = await supabaseClient
+            .from('whiteboard_rooms')
+            .select('strokes, texts, permissions')
+            .eq('room_id', code)
+            .maybeSingle();
+
+          if (data && !error) {
+            wbState.strokes = Array.isArray(data.strokes) ? data.strokes : [];
+            wbState.texts = Array.isArray(data.texts) ? data.texts : [];
+            const perms = data.permissions || {};
+            wbState.allowAllStudents = Boolean(perms.allowAllStudents);
+            wbState.allowedStudents = perms.allowedStudents || {};
+            renderBoard();
+          } else if (role === 'teacher') {
+            await persistRoomToSupabase(false);
+          }
+        } catch (err) {
+          console.error('Load room state error:', err);
+        }
       }
 
-      const pRef = doc(db, 'artifacts', appId, 'public', 'data', `wb_${code}_participants`, wbState.userId);
-      await setDoc(pRef, {
-        name: wbState.displayName,
-        role: wbState.role,
-        canWrite: wbState.role === 'teacher',
-        lastSeen: Date.now(),
-      }, { merge: true });
+      // 2. Subscribe to Supabase Realtime Channel (Broadcast + Presence)
+      wbChannel = supabaseClient.channel(`room:${code}`, {
+        config: {
+          broadcast: { self: false },
+          presence: { key: wbState.userId },
+        },
+      });
 
-      unsubRoom = onSnapshot(roomRef, (docSnap) => {
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          wbState.allowAllStudents = Boolean(data.allowAllStudents);
-          updatePermissionUI();
-        }
-      }, (err) => console.error(err));
-
-      const pCol = collection(db, 'artifacts', appId, 'public', 'data', `wb_${code}_participants`);
-      unsubParticipants = onSnapshot(pCol, (querySnap) => {
-        const map = {};
-        querySnap.forEach(d => { map[d.id] = d.data(); });
-        wbState.participants = map;
-        updatePermissionUI();
-      }, (err) => console.error(err));
-
-      const itemsCol = collection(db, 'artifacts', appId, 'public', 'data', `wb_${code}_items`);
-      unsubItems = onSnapshot(itemsCol, (querySnap) => {
-        const list = [];
-        querySnap.forEach(d => {
-          const data = d.data();
-          if (typeof data.points === 'string') {
-            try { data.points = JSON.parse(data.points); } catch (_) { data.points = []; }
+      wbChannel
+        .on('broadcast', { event: 'wb_stroke' }, ({ payload }) => {
+          if (!payload || !payload.id) return;
+          if (!wbState.strokes.some(s => s.id === payload.id)) {
+            wbState.strokes.push(payload);
+            wbState.actionHistory.push({ kind: 'stroke', id: payload.id, authorId: payload.authorId });
+            renderBoard();
           }
-          list.push({ id: d.id, ...data });
+        })
+        .on('broadcast', { event: 'wb_text' }, ({ payload }) => {
+          if (!payload || !payload.id) return;
+          if (!wbState.texts.some(t => t.id === payload.id)) {
+            wbState.texts.push(payload);
+            wbState.actionHistory.push({ kind: 'text', id: payload.id, authorId: payload.authorId });
+            renderBoard();
+          }
+        })
+        .on('broadcast', { event: 'wb_undo' }, ({ payload }) => {
+          if (!payload || !payload.id) return;
+          if (payload.kind === 'stroke') {
+            wbState.strokes = wbState.strokes.filter(s => s.id !== payload.id);
+          } else {
+            wbState.texts = wbState.texts.filter(t => t.id !== payload.id);
+          }
+          wbState.actionHistory = wbState.actionHistory.filter(a => a.id !== payload.id);
+          renderBoard();
+        })
+        .on('broadcast', { event: 'wb_clear' }, () => {
+          wbState.strokes = [];
+          wbState.texts = [];
+          wbState.actionHistory = [];
+          wbState.redoStack = [];
+          renderBoard();
+        })
+        .on('broadcast', { event: 'wb_perms' }, ({ payload }) => {
+          if (!payload) return;
+          wbState.allowAllStudents = Boolean(payload.allowAllStudents);
+          wbState.allowedStudents = payload.allowedStudents || {};
+          updatePermissionUI();
+        })
+        .on('broadcast', { event: 'wb_sync_state' }, ({ payload }) => {
+          if (!payload) return;
+          wbState.strokes = Array.isArray(payload.strokes) ? payload.strokes : wbState.strokes;
+          wbState.texts = Array.isArray(payload.texts) ? payload.texts : wbState.texts;
+          if (payload.permissions) {
+            wbState.allowAllStudents = Boolean(payload.permissions.allowAllStudents);
+            wbState.allowedStudents = payload.permissions.allowedStudents || {};
+          }
+          renderBoard();
+          updatePermissionUI();
+        })
+        .on('presence', { event: 'sync' }, () => {
+          const state = wbChannel.presenceState();
+          const map = {};
+          Object.entries(state).forEach(([uid, presences]) => {
+            const p = presences[0] || {};
+            map[uid] = {
+              name: p.name || 'User',
+              role: p.role || 'student',
+              canWrite: Boolean(wbState.allowedStudents[uid] || p.role === 'teacher'),
+            };
+          });
+          wbState.participants = map;
+          updatePermissionUI();
+        })
+        .subscribe(async (status) => {
+          if (status === 'SUBSCRIBED') {
+            setConnBadge('connected');
+            await wbChannel.track({
+              name: wbState.displayName,
+              role: wbState.role,
+              onlineAt: new Date().toISOString(),
+            });
+            if (wbState.role === 'teacher') {
+              broadcastEvent('wb_sync_state', {
+                strokes: wbState.strokes,
+                texts: wbState.texts,
+                permissions: {
+                  allowAllStudents: wbState.allowAllStudents,
+                  allowedStudents: wbState.allowedStudents,
+                },
+              });
+            }
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            setConnBadge('offline');
+          }
         });
-        list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-        wbState.items = list;
-        renderBoard();
-      }, (err) => console.error(err));
 
       const url = `${window.location.origin}${window.location.pathname}?room=${code}&role=student`;
       inputInviteLink.value = url;
@@ -1941,8 +2240,8 @@
     document.getElementById('btnCreateRoom').addEventListener('click', async () => {
       const code = Math.random().toString(36).substring(2, 8).toUpperCase();
       const name = inputDisplayName.value.trim() || 'Teacher';
-      if (firebaseReady) {
-        await joinRoomFirestore(code, 'teacher', name);
+      if (supabaseReady) {
+        await joinRoomSupabase(code, 'teacher', name);
       } else {
         wbState.roomCode = code;
         wbState.role = 'teacher';
@@ -1963,19 +2262,19 @@
         return;
       }
       const name = inputDisplayName.value.trim() || 'Student';
-      if (firebaseReady) {
-        await joinRoomFirestore(code, 'student', name);
+      if (supabaseReady) {
+        await joinRoomSupabase(code, 'student', name);
         roomModal.classList.add('hidden');
         showToast(`Joined room ${code} as Student (Read-Only).`);
       } else {
-        showToast('Cloud sync is not configured in this preview environment.');
+        showToast('Please enter your Supabase URL and Anon Key first.');
       }
     });
 
     // Boot
     updatePermissionUI();
     setTimeout(resizeCanvas, 60);
-    initFirebase();
+    initSupabase();
   </script>
 </body>
 </html>
